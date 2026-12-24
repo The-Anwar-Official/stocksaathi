@@ -65,6 +65,7 @@ async def guard(request: Request, call_next):
         "X-Content-Type-Options": "nosniff",
         "X-Frame-Options": "DENY",
         "Referrer-Policy": "no-referrer",
+        "Permissions-Policy": "camera=(self)",
         "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; "
                                    "script-src 'self' 'unsafe-inline'; img-src 'self' data:",
     })
@@ -398,6 +399,13 @@ def _for_update(stmt, db):
 
 
 def lock_business(db, business_id):
+    if db.bind is not None and db.bind.dialect.name == "sqlite":
+        # SQLite read txn lock nahi leta: pehle ek no-op UPDATE se write
+        # lock lo (dusra writer busy_timeout tak rukega), phir fresh padho.
+        # Warna do ek-saath invoice ek hi number bana kar takra sakte hain.
+        from sqlalchemy import text
+        db.execute(text("UPDATE businesses SET invoice_counter = invoice_counter "
+                        "WHERE id = :id"), {"id": business_id})
     return db.scalar(_for_update(
         select(Business).where(Business.id == business_id), db))
 
@@ -635,6 +643,13 @@ def buyer_out(db, user, b):
 @app.get("/api/health")
 def health():
     return {"ok": True, "app": "stocksaathi"}
+
+
+@app.get("/zxing.min.js")
+def zxing_js():
+    # Free barcode library (ZXing, Apache-2.0), vendored so no CDN/paisa.
+    return FileResponse(WEB.parent / "zxing.min.js",
+                        media_type="application/javascript")
 
 
 @app.get("/")

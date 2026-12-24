@@ -579,3 +579,19 @@ def test_toast_popup_present_in_frontend(client):
     # teeno bhasha ke toast shabd
     assert "हो गया —" in html and "नहीं हुआ —" in html
     assert "Ho gaya —" in html and "Nahi hua —" in html
+
+
+def test_barcode_scan_ui_and_library(client, auth):
+    html = client.get("/").text
+    for marker in ["scanForSearch", "scanForProduct", "scanForInvoice",
+                   "scanModal", "scanManual", "BarcodeDetector", "zxing.min.js",
+                   "Camera nahi chala"]:
+        assert marker in html, marker
+    r = client.get("/zxing.min.js")
+    assert r.status_code == 200 and len(r.content) > 100_000
+    # barcode se product search kaam karta hai (scan ka peeche wala hissa)
+    client.post("/api/products", headers=auth, json={
+        "name": "Maggi", "sku": "MAG-1", "barcode": "8901058001234"})
+    r = client.get("/api/products?q=8901058001234", headers=auth)
+    assert r.status_code == 200
+    assert any(p["barcode"] == "8901058001234" for p in r.json()["items"])

@@ -82,6 +82,13 @@ canvas.donut{width:100%;max-width:100%;height:200px;display:block}
  .hdr-right{width:100%}.lang-switch button{padding:7px 10px}.hdr-right>button{padding:8px 13px}}
 @media print{.topbar{display:none}}
 
+/* barcode scan modal */
+#scanModal{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.78);
+display:flex;align-items:center;justify-content:center;padding:16px}
+#scanModal.hidden{display:none}
+.scan-box{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+padding:16px;width:min(94vw,440px);max-height:92vh;overflow:auto}
+.scan-box video{width:100%;border-radius:10px;background:#000;aspect-ratio:4/3;object-fit:cover}
 /* toast popup: har add/edit/delete par success ya fail */
 #toasts{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:200;
 display:flex;flex-direction:column;gap:8px;align-items:center;width:min(92vw,480px);pointer-events:none}
@@ -108,6 +115,14 @@ animation:toast-in .22s ease-out;overflow-wrap:anywhere}
 <span id="hdrUser" class="hidden"><span class="hdr-who" id="hdrWho"></span>
 <button type="button" class="ghost" id="hdrLogout">Log out</button></span>
 </div></div></header>
+<div id="scanModal" class="hidden" role="dialog" aria-modal="true" aria-label="Barcode scan">
+<div class="scan-box"><h3 style="margin-top:0">Barcode / QR scan karein</h3>
+<video id="scanVideo" playsinline muted></video>
+<p class="muted" id="scanMsg">Camera barcode ki taraf rakhein…</p>
+<label>Camera nahi chala to number haath se likhein<input id="scanManual" inputmode="numeric" autocomplete="off"></label>
+<p><button type="button" id="scanManualBtn">Yeh number use karein</button>
+<button type="button" class="ghost" id="scanClose">Band karein</button></p>
+</div></div>
 <div id="toasts" aria-live="polite" aria-atomic="false"></div><main>
 <h1 class="brand">StockSaathi</h1>
 <p class="tag">Godown + shop stock, batch expiry alerts, delivery invoice, buyer payment aur WhatsApp reminder — ek hi jagah.</p>
@@ -164,7 +179,7 @@ animation:toast-in .22s ease-out;overflow-wrap:anywhere}
 <label>Name *<input id="pName"></label><label>SKU *<input id="pSku"></label>
 <label>Category<input id="pCategory" placeholder="Biscuits, Soap, Atta..."></label>
 <label>Company / brand<input id="pCompany"></label>
-<label>Barcode<input id="pBarcode"></label><label>Unit<select id="pUnit"><option value="piece">piece</option><option value="box">box</option><option value="litre">litre</option><option value="ml">ml</option><option value="kg">kg</option><option value="gram">gram</option><option value="dozen">dozen</option><option value="packet">packet</option><option value="bottle">bottle</option><option value="carton">carton</option></select></label>
+<label>Barcode<input id="pBarcode"></label><div><button type="button" class="ghost" id="scanForProduct">Camera se barcode scan karein</button></div><label>Unit<select id="pUnit"><option value="piece">piece</option><option value="box">box</option><option value="litre">litre</option><option value="ml">ml</option><option value="kg">kg</option><option value="gram">gram</option><option value="dozen">dozen</option><option value="packet">packet</option><option value="bottle">bottle</option><option value="carton">carton</option></select></label>
 <label>Pieces per box<input id="pPpb" type="number" min="1" value="1"></label>
 <label>Purchase price ₹/piece<input id="pPurchase" type="number" step="0.01" min="0" value="0"></label>
 <label>Selling price ₹/piece<input id="pSelling" type="number" step="0.01" min="0" value="0"></label>
@@ -172,7 +187,7 @@ animation:toast-in .22s ease-out;overflow-wrap:anywhere}
 <label>Supplier<input id="pSupplier"></label></div>
 <button id="productSave">Save product</button>
 <button class="ghost" id="productClear">Clear</button></div>
-<label>Search product / SKU / barcode<input id="productQ"></label>
+<label>Search product / SKU / barcode<input id="productQ"></label><p><button type="button" class="ghost" id="scanForSearch">Camera se scan karke product dhoondhein</button></p>
 <div class="panel scroll" id="productList"></div>
 </section>
 
@@ -255,7 +270,7 @@ animation:toast-in .22s ease-out;overflow-wrap:anywhere}
 <label>Payment method<select id="invMethod"><option>Cash</option><option>UPI</option><option>Bank</option><option>Cheque</option><option>Other</option></select></label>
 <label>Note<input id="invNote"></label></div>
 <h3>Items</h3><div id="invItems"></div>
-<button class="ghost" id="invAddItem">+ Item add karein</button>
+<button class="ghost" id="invAddItem">+ Item add karein</button> <button type="button" class="ghost" id="scanForInvoice">Camera se scan karke bill me jodein</button>
 <p><b>Total: <span id="invTotal">₹0</span></b></p>
 <button id="invoiceSave">Invoice banayein (stock katega)</button></div>
 <h2>Invoices</h2><div class="panel scroll" id="invoiceList"></div>
@@ -699,8 +714,9 @@ function itemRow(){
       <option value="boxes">Boxes</option></select></label>
     <label>Rate ₹ (per piece/box)<input class="inv-rate" type="number" step="0.01" min="0"></label>
     <button class="ghost small" type="button">Remove</button>`;
-  div.querySelector("select.inv-product").innerHTML=
-    products.map(p=>`<option value="${p.id}">${esc(p.name)} (${esc(p.sku)}) — ${num(p.qty_total)} pcs</option>`).join("");
+  div.querySelector("select.inv-product").innerHTML=products.length?
+    products.map(p=>`<option value="${p.id}">${esc(p.name)} (${esc(p.sku)}) — ${num(p.qty_total)} pcs</option>`).join("")
+    :'<option value="">Pehle product add karein — abhi koi product nahi hai</option>';
   div.querySelector("button").onclick=()=>{div.remove();calcTotal();};
   div.querySelectorAll("input,select").forEach(el=>el.oninput=calcTotal);
   $("invItems").appendChild(div);calcTotal();
@@ -781,6 +797,101 @@ $("paymentSave").onclick=async()=>{try{
     method:$("payMethod").value,note:val("payNote")}});
   showOk(`Payment save — ${r.invoice.number} balance ab ${inr(r.invoice.balance)} (${r.invoice.status}).`);
   await loadPayments();}catch(e){showErr(e);}};
+
+
+// ----- barcode / QR scan (camera) -----
+// Pehle browser ka BarcodeDetector (Chrome Android), warna free ZXing
+// library (/zxing.min.js, app ke andar, koi CDN/paisa nahi).
+// Camera permission na mile to haath se number daalne ka option hamesha hai.
+let scanStream=null,scanReader=null,scanTimer=null,scanDone=null,scanBusy=false;
+function stopScan(){
+  if(scanTimer){clearInterval(scanTimer);scanTimer=null;}
+  if(scanReader){try{scanReader.reset();}catch(e){}scanReader=null;}
+  if(scanStream){scanStream.getTracks().forEach(t=>t.stop());scanStream=null;}
+  $("scanVideo").srcObject=null;$("scanModal").classList.add("hidden");scanBusy=false;
+}
+function finishScan(code){
+  code=String(code||"").trim();if(!code||scanBusy)return;scanBusy=true;
+  const done=scanDone;stopScan();if(done)done(code);
+}
+async function openScanner(onCode){
+  scanDone=onCode;scanBusy=false;
+  $("scanModal").classList.remove("hidden");$("scanManual").value="";
+  $("scanMsg").textContent="Camera barcode ki taraf rakhein…";
+  const video=$("scanVideo");
+  try{
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)
+      throw new Error("no-camera");
+    scanStream=await navigator.mediaDevices.getUserMedia(
+      {video:{facingMode:{ideal:"environment"}},audio:false});
+    video.srcObject=scanStream;await video.play();
+    if("BarcodeDetector" in window){
+      const det=new BarcodeDetector({formats:["ean_13","ean_8","upc_a","upc_e",
+        "code_128","code_39","qr_code"]});
+      scanTimer=setInterval(async()=>{
+        if(scanBusy||video.readyState<2)return;
+        try{const found=await det.detect(video);
+          if(found&&found[0])finishScan(found[0].rawValue);}catch(e){}
+      },350);
+    }else{
+      await new Promise((res,rej)=>{
+        if(window.ZXing)return res();
+        const sc=document.createElement("script");sc.src="/zxing.min.js";
+        sc.onload=res;sc.onerror=rej;document.head.appendChild(sc);});
+      scanReader=new ZXing.BrowserMultiFormatReader();
+      scanReader.decodeFromStream(scanStream,video,(result)=>{
+        if(result)finishScan(result.getText());});
+    }
+  }catch(e){
+    $("scanMsg").textContent="Camera nahi chala (permission nahi mili ya camera nahi hai) — neeche number haath se likh dein.";
+    toast("Camera nahi chala — number haath se likh dein",false);
+    setTimeout(()=>$("scanManual").focus(),100);
+  }
+}
+$("scanClose").onclick=stopScan;
+$("scanManualBtn").onclick=()=>{
+  const code=val("scanManual");
+  if(!code){toast("Pehle barcode number likhein",false);return;}
+  finishScan(code);};
+async function findByBarcode(code){
+  const r=await api("/api/products?q="+encodeURIComponent(code));
+  return r.items.find(p=>String(p.barcode)===code)||r.items[0]||null;
+}
+$("scanForSearch").onclick=()=>openScanner(async code=>{
+  $("productQ").value=code;
+  try{await loadProducts();
+    if(products.length)showOk("Product mil gaya: "+products[0].name);
+    else showErr(new Error("Is barcode ka product nahi mila — pehle product add karein"));
+  }catch(e){showErr(e);}});
+$("scanForProduct").onclick=()=>openScanner(async code=>{
+  $("pBarcode").value=code;
+  try{const found=await findByBarcode(code);
+    if(found&&String(found.barcode)===code)
+      showErr(new Error("Yeh barcode pehle se hai: "+found.name+" — dobara add mat karein"));
+    else showOk("Barcode mil gaya: "+code+" — ab naam/SKU bhar kar save karein");
+  }catch(e){showOk("Barcode mil gaya: "+code);}});
+$("scanForInvoice").onclick=()=>openScanner(async code=>{
+  try{
+    await refreshLookups();
+    const found=products.find(p=>String(p.barcode)===code)||await findByBarcode(code);
+    if(!found||String(found.barcode)!==code)
+      throw new Error("Is barcode ka product nahi mila — pehle Products me add karein");
+    let row=[...document.querySelectorAll(".item-row")].find(r=>
+      r.querySelector(".inv-product").value===String(found.id));
+    if(row){const q=row.querySelector(".inv-qty");
+      q.value=(parseFloat(q.value)||0)+1;}
+    else{
+      row=[...document.querySelectorAll(".item-row")].find(r=>
+        !r.querySelector(".inv-product").value)||null;
+      if(!row){itemRow();row=document.querySelector(".item-row:last-child");}
+      row.querySelector(".inv-product").innerHTML=
+        products.map(p=>`<option value="${p.id}">${esc(p.name)} (${esc(p.sku)})</option>`).join("");
+      row.querySelector(".inv-product").value=String(found.id);
+      row.querySelector(".inv-qty").value=1;
+    }
+    calcTotal();
+    showOk("Bill me jud gaya: "+found.name);
+  }catch(e){showErr(e);}});
 
 // ----- expiry -----
 function batchTable(items){return table(
@@ -1169,6 +1280,19 @@ const I18N={
 "Company ka naam likhein":["Enter the company name","कंपनी का नाम लिखें","Company ka naam likhein"],
 "Product ka naam likhein":["Enter the product name","प्रोडक्ट का नाम लिखें","Product ka naam likhein"],
 "SKU likhein — har product ka alag code":["Enter the SKU — a unique code for each product","SKU लिखें — हर प्रोडक्ट का अलग कोड","SKU likhein — har product ka alag code"],
+"Camera se barcode scan karein":["Scan barcode with camera","कैमरे से बारकोड स्कैन करें","Camera se barcode scan karein"],
+"Camera se scan karke product dhoondhein":["Scan with camera to find product","कैमरे से स्कैन करके प्रोडक्ट खोजें","Camera se scan karke product dhoondhein"],
+"Camera se scan karke bill me jodein":["Scan with camera to add to bill","कैमरे से स्कैन करके बिल में जोड़ें","Camera se scan karke bill me jodein"],
+"Barcode / QR scan karein":["Scan barcode / QR","बारकोड / QR स्कैन करें","Barcode / QR scan karein"],
+"Camera barcode ki taraf rakhein…":["Point the camera at the barcode…","कैमरा बारकोड की तरफ रखें…","Camera barcode ki taraf rakhein…"],
+"Camera nahi chala to number haath se likhein":["If camera did not work, type the number by hand","कैमरा नहीं चला तो नंबर हाथ से लिखें","Camera nahi chala to number haath se likhein"],
+"Yeh number use karein":["Use this number","यह नंबर इस्तेमाल करें","Yeh number use karein"],
+"Band karein":["Close","बंद करें","Band karein"],
+"Camera nahi chala — number haath se likh dein":["Camera did not work — type the number by hand","कैमरा नहीं चला — नंबर हाथ से लिख दें","Camera nahi chala — number haath se likh dein"],
+"Camera nahi chala (permission nahi mili ya camera nahi hai) — neeche number haath se likh dein.":["Camera did not work (no permission or no camera) — type the number below.","कैमरा नहीं चला (परमिशन नहीं मिली या कैमरा नहीं है) — नीचे नंबर हाथ से लिख दें।","Camera nahi chala (permission nahi mili ya camera nahi hai) — neeche number haath se likh dein."],
+"Pehle barcode number likhein":["First type the barcode number","पहले बारकोड नंबर लिखें","Pehle barcode number likhein"],
+"Is barcode ka product nahi mila — pehle product add karein":["No product with this barcode — add the product first","इस बारकोड का प्रोडक्ट नहीं मिला — पहले प्रोडक्ट जोड़ें","Is barcode ka product nahi mila — pehle product add karein"],
+"Is barcode ka product nahi mila — pehle Products me add karein":["No product with this barcode — add it in Products first","इस बारकोड का प्रोडक्ट नहीं मिला — पहले Products में जोड़ें","Is barcode ka product nahi mila — pehle Products me add karein"],
 "Settings save ho gayi.":["Settings saved.","सेटिंग्स सेव हो गईं।","Settings save ho gayi."],
 "User":["User","उपयोगकर्ता","User"],
 "Action":["Action","काम","Action"],
