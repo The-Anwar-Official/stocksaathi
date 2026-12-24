@@ -82,6 +82,17 @@ canvas.donut{width:100%;max-width:100%;height:200px;display:block}
  .hdr-right{width:100%}.lang-switch button{padding:7px 10px}.hdr-right>button{padding:8px 13px}}
 @media print{.topbar{display:none}}
 
+/* toast popup: har add/edit/delete par success ya fail */
+#toasts{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:200;
+display:flex;flex-direction:column;gap:8px;align-items:center;width:min(92vw,480px);pointer-events:none}
+.toast{pointer-events:auto;width:100%;background:var(--raised);color:var(--ink);
+border:1px solid var(--line);border-left:5px solid var(--green);border-radius:12px;
+padding:13px 16px;font-weight:650;box-shadow:0 10px 30px rgba(0,0,0,.45);
+animation:toast-in .22s ease-out;overflow-wrap:anywhere}
+.toast.bad{border-left-color:var(--red)}
+.toast .t-icon{margin-right:8px}
+.toast.good .t-icon{color:var(--green)}.toast.bad .t-icon{color:var(--red)}
+@keyframes toast-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head><body>
 <header class="topbar"><div class="topbar-in">
@@ -96,7 +107,8 @@ canvas.donut{width:100%;max-width:100%;height:200px;display:block}
 <button type="button" id="hdrRegister">Register</button></span>
 <span id="hdrUser" class="hidden"><span class="hdr-who" id="hdrWho"></span>
 <button type="button" class="ghost" id="hdrLogout">Log out</button></span>
-</div></div></header><main>
+</div></div></header>
+<div id="toasts" aria-live="polite" aria-atomic="false"></div><main>
 <h1 class="brand">StockSaathi</h1>
 <p class="tag">Godown + shop stock, batch expiry alerts, delivery invoice, buyer payment aur WhatsApp reminder — ek hi jagah.</p>
 
@@ -326,11 +338,31 @@ async function api(path,opts={}){
     body:opts.body?JSON.stringify(opts.body):undefined});
   const data=await r.json().catch(()=>({}));
   if(r.status===401&&me&&!path.startsWith("/api/auth/")){sessionExpired();}
-  if(!r.ok)throw new Error((data.error&&data.error.message)||("Error "+r.status));
+  if(!r.ok){
+    let msg=(data.error&&data.error.message)||"";
+    if(!msg&&Array.isArray(data.detail)&&data.detail[0]){ // purana 422 shape, phir bhi saaf message
+      const d=data.detail[0],f=(d.loc||[]).filter(x=>x!=="body").pop()||"";
+      msg=(f?f.replace(/_/g," ")+": ":"")+(d.msg||"galat value");
+    }
+    throw new Error(msg||("Error "+r.status));
+  }
   return data;
 }
-function showErr(e){$("appErr").textContent=e.message||e;$("appOk").textContent="";}
-function showOk(m){$("appOk").textContent=m;$("appErr").textContent="";}
+// Popup/toast: har add, edit, delete par safalta ya nakami saaf dikhti hai.
+// Text i18n se English/Hindi/Roman me badal jata hai.
+function toast(m,ok){
+  const box=$("toasts");if(!box)return;
+  const t=document.createElement("div");
+  t.className="toast "+(ok?"good":"bad");t.setAttribute("role",ok?"status":"alert");
+  const icon=document.createElement("span");icon.className="t-icon";icon.textContent=ok?"✓":"✕";
+  const head=document.createElement("span");head.textContent=ok?"Ho gaya — ":"Nahi hua — ";
+  t.append(icon,head,document.createTextNode(String(m||"")));
+  box.appendChild(t);
+  while(box.children.length>3)box.firstChild.remove();
+  setTimeout(()=>t.remove(),ok?3500:6000);
+}
+function showErr(e){const m=e.message||String(e);$("appErr").textContent=m;$("appOk").textContent="";toast(m,false);}
+function showOk(m){$("appOk").textContent=m;$("appErr").textContent="";toast(m,true);}
 const val=id=>$(id).value.trim();
 const fnum=id=>parseFloat($(id).value)||0;
 const inum=id=>parseInt($(id).value)||0;
@@ -359,7 +391,7 @@ $("authBtn").onclick=async()=>{try{
     :{email:val("aEmail"),password:$("aPass").value};
   const r=await api(registering?"/api/auth/register":"/api/auth/login",{method:"POST",body});
   csrf=r.csrf_token;await enter();
-}catch(e){$("authErr").textContent=e.message;}};
+}catch(e){$("authErr").textContent=e.message;toast(e.message,false);}};
 $("logout").onclick=async()=>{try{await api("/api/auth/logout",{method:"POST",body:{}});}catch(e){}
   location.reload();};
 async function enter(){
@@ -388,12 +420,15 @@ async function refreshLookups(){
   [products,buyers,invoices]=await Promise.all([
     api("/api/products").then(r=>r.items),api("/api/buyers").then(r=>r.items),
     api("/api/invoices").then(r=>r.items)]);
-  const pOpts=products.map(p=>`<option value="${p.id}">${esc(p.name)} (${esc(p.sku)}) — ${num(p.qty_total)} pcs</option>`).join("");
+  const pOpts=products.length?products.map(p=>`<option value="${p.id}">${esc(p.name)} (${esc(p.sku)}) — ${num(p.qty_total)} pcs</option>`).join("")
+    :'<option value="">Pehle product add karein — abhi koi product nahi hai</option>';
   ["sProduct","tProduct","schProduct","cProduct"].forEach(id=>$(id).innerHTML=pOpts);
-  $("invBuyer").innerHTML=buyers.map(b=>`<option value="${b.id}">${esc(b.name)}${b.shop_name?" — "+esc(b.shop_name):""} (${b.payment_terms_days} din terms)</option>`).join("");
+  $("invBuyer").innerHTML=buyers.length?buyers.map(b=>`<option value="${b.id}">${esc(b.name)}${b.shop_name?" — "+esc(b.shop_name):""} (${b.payment_terms_days} din terms)</option>`).join("")
+    :'<option value="">Pehle buyer add karein — abhi koi buyer nahi hai</option>';
   document.querySelectorAll(".inv-product").forEach(s=>{const v=s.value;s.innerHTML=pOpts;if(v)s.value=v;});
   const batches=await api("/api/batches").then(r=>r.items);
-  $("adjBatch").innerHTML=batches.map(b=>`<option value="${b.id}">${esc(b.product_name)} · batch ${esc(b.batch_number)} · exp ${esc(b.expiry_date||"-")} · godown ${b.qty_godown}/shop ${b.qty_shop}</option>`).join("");
+  $("adjBatch").innerHTML=batches.length?batches.map(b=>`<option value="${b.id}">${esc(b.product_name)} · batch ${esc(b.batch_number)} · exp ${esc(b.expiry_date||"-")} · godown ${b.qty_godown}/shop ${b.qty_shop}</option>`).join("")
+    :'<option value="">Pehle stock add karein — abhi koi batch nahi hai</option>';
 }
 
 
@@ -543,6 +578,8 @@ window.archiveProduct=async id=>{try{await api(`/api/products/${id}/archive`,{me
 $("productClear").onclick=()=>{$("pId").value="";["pName","pSku","pCategory","pCompany","pBarcode","pSupplier"].forEach(id=>$(id).value="");
   $("productFormTitle").textContent="New product";};
 $("productSave").onclick=async()=>{try{
+  if(!val("pName"))throw new Error("Product ka naam likhein");
+  if(!val("pSku"))throw new Error("SKU likhein — har product ka alag code");
   const body={name:val("pName"),sku:val("pSku"),category:val("pCategory"),company:val("pCompany"),
     barcode:val("pBarcode"),unit:val("pUnit")||"piece",pieces_per_box:inum("pPpb")||1,
     purchase_price:fnum("pPurchase"),selling_price:fnum("pSelling"),
@@ -575,6 +612,9 @@ async function loadStock(){
 window.claimStatus=async(id,status)=>{try{await api("/api/claims/"+id,{method:"PATCH",body:{status}});
   showOk("Claim status update ho gaya.");await loadStock();}catch(e){showErr(e);}};
 $("stockAdd").onclick=async()=>{try{
+  if(!inum("sProduct"))throw new Error("Pehle product chunein — product nahi hai to pehle Products me add karein");
+  if(!val("sBatch"))throw new Error("Batch number likhein");
+  if(fnum("sQty")<=0)throw new Error("Quantity 0 se zyada likhein");
   await api("/api/stock/add",{method:"POST",body:{product_id:inum("sProduct"),
     batch_number:val("sBatch"),mfg_date:$("sMfg").value||null,
     expiry_date:$("sExpiry").value||null,qty:fnum("sQty"),unit_type:$("sUnit").value,
@@ -582,20 +622,26 @@ $("stockAdd").onclick=async()=>{try{
     purchase_price:$("sPrice").value===""?null:fnum("sPrice"),note:val("sNote")}});
   showOk("Stock add ho gaya.");await loadStock();}catch(e){showErr(e);}};
 $("transferBtn").onclick=async()=>{try{
+  if(!inum("tProduct"))throw new Error("Pehle product chunein");
+  if(inum("tQty")<=0)throw new Error("Quantity 0 se zyada likhein");
   await api("/api/stock/transfer",{method:"POST",body:{product_id:inum("tProduct"),
     qty:inum("tQty"),from_location:$("tFrom").value,to_location:$("tTo").value,note:val("tNote")}});
   showOk("Transfer ho gaya.");await loadStock();}catch(e){showErr(e);}};
 $("adjustBtn").onclick=async()=>{try{
+  if(!inum("adjBatch"))throw new Error("Pehle batch chunein — stock nahi hai to pehle stock add karein");
+  if(!val("adjReason"))throw new Error("Reason likhein — adjustment ke liye reason zaroori hai");
   await api("/api/stock/adjust",{method:"POST",body:{batch_id:inum("adjBatch"),
     qty:inum("adjQty"),location:$("adjLoc").value,kind:$("adjKind").value,
     reason:val("adjReason")}});
   showOk("Adjustment save ho gaya.");await loadStock();}catch(e){showErr(e);}};
 $("schemeBtn").onclick=async()=>{try{
+  if(!inum("schProduct"))throw new Error("Pehle product chunein");
   await api("/api/stock/scheme",{method:"POST",body:{product_id:inum("schProduct"),
     qty:inum("schQty"),direction:$("schDir").value,location:$("schLoc").value,
     note:val("schNote")}});
   showOk("Scheme record ho gaya.");await loadStock();}catch(e){showErr(e);}};
 $("claimBtn").onclick=async()=>{try{
+  if(!val("cCompany"))throw new Error("Company ka naam likhein");
   await api("/api/claims",{method:"POST",body:{company:val("cCompany"),
     product_id:inum("cProduct")||null,batch_number:val("cBatch"),qty:inum("cQty"),
     amount:fnum("cAmount"),status:$("cStatus").value,note:val("cNote")}});
@@ -682,12 +728,15 @@ async function loadSales(){
       <td><a href="/api/invoices/${i.id}/print" target="_blank" rel="noopener">Print challan</a></td></tr>`));
 }
 $("invoiceSave").onclick=async()=>{try{
+  if(!inum("invBuyer"))throw new Error("Pehle buyer chunein — buyer nahi hai to pehle Buyers me add karein");
   const items=[...document.querySelectorAll(".item-row")].map(row=>({
     product_id:parseInt(row.querySelector(".inv-product").value),
     qty:parseFloat(row.querySelector(".inv-qty").value)||0,
     unit_type:row.querySelector(".inv-unit").value,
     rate:row.querySelector(".inv-rate").value===""?null:
       parseFloat(row.querySelector(".inv-rate").value)}));
+  if(!items.length||items.some(i=>!i.product_id))throw new Error("Pehle product chunein — product nahi hai to pehle Products me add karein");
+  if(items.some(i=>!(i.qty>0)))throw new Error("Har item ki quantity 0 se zyada likhein");
   const inv=await api("/api/invoices",{method:"POST",body:{
     buyer_id:inum("invBuyer"),invoice_date:$("invDate").value||null,
     due_date:$("invDue").value||null,items,received:fnum("invReceived"),
@@ -700,8 +749,9 @@ async function loadPayments(){
   const [inv,rem,hist,pays]=await Promise.all([api("/api/invoices"),
     api("/api/reminders"),api("/api/reminders/history"),api("/api/payments")]);
   const pending=inv.items.filter(i=>i.balance>0);
-  $("payInvoice").innerHTML=pending.map(i=>
-    `<option value="${i.id}">${esc(i.number)} — ${esc(i.buyer_name)} — balance ${inr(i.balance)} (due ${esc(i.due_date)})</option>`).join("");
+  $("payInvoice").innerHTML=pending.length?pending.map(i=>
+    `<option value="${i.id}">${esc(i.number)} — ${esc(i.buyer_name)} — balance ${inr(i.balance)} (due ${esc(i.due_date)})</option>`).join("")
+    :'<option value="">Koi pending invoice nahi hai — pehle Sales me invoice banayein</option>';
   const due=rem.items.filter(r=>r.state!=="upcoming");
   const rows=(due.length?due:rem.items);
   $("reminderList").innerHTML=table(
@@ -724,6 +774,8 @@ window.markSent=async(id,kind)=>{try{
   await api(`/api/reminders/${id}/sent`,{method:"POST",body:{kind}});
   showOk("Reminder sent mark ho gaya.");await loadPayments();}catch(e){showErr(e);}};
 $("paymentSave").onclick=async()=>{try{
+  if(!inum("payInvoice"))throw new Error("Pehle invoice chunein — koi pending invoice nahi hai to pehle Sales me invoice banayein");
+  if(fnum("payAmount")<=0)throw new Error("Amount likhein — payment 0 se zyada hona chahiye");
   const r=await api("/api/payments",{method:"POST",body:{invoice_id:inum("payInvoice"),
     amount:fnum("payAmount"),payment_date:$("payDate").value||null,
     method:$("payMethod").value,note:val("payNote")}});
@@ -802,8 +854,12 @@ window.teamReset=async(id)=>{try{const r=await api("/api/team/"+id+"/password-re
 window.teamActive=async(id,is_active)=>{try{await api("/api/team/"+id,{method:"PATCH",body:{is_active}});
   showOk("Team update ho gaya.");await loadTeam();}catch(e){showErr(e);}};
 $("teamAdd").onclick=async()=>{try{
+  if(val("tmName").length<2)throw new Error("Name must be at least 2 characters");
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val("tmEmail")))throw new Error("Enter a valid email address");
+  if($("tmPass").value.length<8)throw new Error("Password must be at least 8 characters");
   await api("/api/team",{method:"POST",body:{name:val("tmName"),email:val("tmEmail"),
     password:$("tmPass").value,role:$("tmRole").value}});
+  $("tmName").value="";$("tmEmail").value="";$("tmPass").value="";
   showOk("Team member add ho gaya.");await loadTeam();}catch(e){showErr(e);}};
 $("settingsSave").onclick=async()=>{try{
   const days=val("setExpiryDays").split(",").map(s=>parseInt(s)).filter(n=>!isNaN(n));
@@ -1090,6 +1146,29 @@ const I18N={
 "Role update ho gaya.":["Role updated.","भूमिका अपडेट हो गई।","Role update ho gaya."],
 "Team update ho gaya.":["Team updated.","टीम अपडेट हो गई।","Team update ho gaya."],
 "Team member add ho gaya.":["Team member added.","टीम सदस्य जुड़ गया।","Team member add ho gaya."],
+"Ho gaya — ":["Done — ","हो गया — ","Ho gaya — "],
+"Nahi hua — ":["Failed — ","नहीं हुआ — ","Nahi hua — "],
+"Password must be at least 8 characters":["Password must be at least 8 characters","पासवर्ड कम से कम 8 अक्षर का होना चाहिए","Password kam se kam 8 akshar ka hona chahiye"],
+"Name must be at least 2 characters":["Name must be at least 2 characters","नाम कम से कम 2 अक्षर का होना चाहिए","Naam kam se kam 2 akshar ka hona chahiye"],
+"Enter a valid email address":["Enter a valid email address","सही ईमेल पता लिखें","Sahi email address likhein"],
+"This email is already registered":["This email is already registered","यह ईमेल पहले से रजिस्टर है","Yeh email pehle se registered hai"],
+"Pehle invoice chunein — koi pending invoice nahi hai to pehle Sales me invoice banayein":["First select an invoice — if there is no pending invoice, create one in Sales first","पहले इनवॉइस चुनें — कोई पेंडिंग इनवॉइस नहीं है तो पहले Sales में इनवॉइस बनाएं","Pehle invoice chunein — koi pending invoice nahi hai to pehle Sales me invoice banayein"],
+"Koi pending invoice nahi hai — pehle Sales me invoice banayein":["No pending invoice — create an invoice in Sales first","कोई पेंडिंग इनवॉइस नहीं है — पहले Sales में इनवॉइस बनाएं","Koi pending invoice nahi hai — pehle Sales me invoice banayein"],
+"Amount likhein — payment 0 se zyada hona chahiye":["Enter the amount — payment must be more than 0","रकम लिखें — पेमेंट 0 से ज़्यादा होना चाहिए","Amount likhein — payment 0 se zyada hona chahiye"],
+"Pehle product add karein — abhi koi product nahi hai":["Add a product first — there are no products yet","पहले प्रोडक्ट जोड़ें — अभी कोई प्रोडक्ट नहीं है","Pehle product add karein — abhi koi product nahi hai"],
+"Pehle buyer add karein — abhi koi buyer nahi hai":["Add a buyer first — there are no buyers yet","पहले खरीदार जोड़ें — अभी कोई खरीदार नहीं है","Pehle buyer add karein — abhi koi buyer nahi hai"],
+"Pehle stock add karein — abhi koi batch nahi hai":["Add stock first — there are no batches yet","पहले स्टॉक जोड़ें — अभी कोई बैच नहीं है","Pehle stock add karein — abhi koi batch nahi hai"],
+"Pehle buyer chunein — buyer nahi hai to pehle Buyers me add karein":["First select a buyer — if none, add one in Buyers first","पहले खरीदार चुनें — नहीं है तो पहले Buyers में जोड़ें","Pehle buyer chunein — buyer nahi hai to pehle Buyers me add karein"],
+"Pehle product chunein — product nahi hai to pehle Products me add karein":["First select a product — if none, add one in Products first","पहले प्रोडक्ट चुनें — नहीं है तो पहले Products में जोड़ें","Pehle product chunein — product nahi hai to pehle Products me add karein"],
+"Har item ki quantity 0 se zyada likhein":["Enter quantity more than 0 for every item","हर आइटम की मात्रा 0 से ज़्यादा लिखें","Har item ki quantity 0 se zyada likhein"],
+"Batch number likhein":["Enter the batch number","बैच नंबर लिखें","Batch number likhein"],
+"Quantity 0 se zyada likhein":["Enter quantity more than 0","मात्रा 0 से ज़्यादा लिखें","Quantity 0 se zyada likhein"],
+"Pehle product chunein":["First select a product","पहले प्रोडक्ट चुनें","Pehle product chunein"],
+"Pehle batch chunein — stock nahi hai to pehle stock add karein":["First select a batch — if there is no stock, add stock first","पहले बैच चुनें — स्टॉक नहीं है तो पहले स्टॉक जोड़ें","Pehle batch chunein — stock nahi hai to pehle stock add karein"],
+"Reason likhein — adjustment ke liye reason zaroori hai":["Enter the reason — a reason is required for adjustment","वजह लिखें — समायोजन के लिए वजह ज़रूरी है","Reason likhein — adjustment ke liye reason zaroori hai"],
+"Company ka naam likhein":["Enter the company name","कंपनी का नाम लिखें","Company ka naam likhein"],
+"Product ka naam likhein":["Enter the product name","प्रोडक्ट का नाम लिखें","Product ka naam likhein"],
+"SKU likhein — har product ka alag code":["Enter the SKU — a unique code for each product","SKU लिखें — हर प्रोडक्ट का अलग कोड","SKU likhein — har product ka alag code"],
 "Settings save ho gayi.":["Settings saved.","सेटिंग्स सेव हो गईं।","Settings save ho gayi."],
 "User":["User","उपयोगकर्ता","User"],
 "Action":["Action","काम","Action"],

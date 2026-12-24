@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, or_, select
@@ -83,6 +84,67 @@ class _Http(Exception):
 @app.exception_handler(_Http)
 async def http_handler(_, exc: _Http):
     return err(exc.status, exc.code, exc.message)
+
+
+_FIELD_LABELS = {
+    "name": "Name", "email": "Email", "password": "Password",
+    "confirm_password": "Confirm password", "business_name": "Business name",
+    "sku": "SKU", "qty": "Quantity", "role": "Role", "phone": "Phone",
+    "batch_number": "Batch number", "company": "Company", "product_id": "Product",
+    "buyer_id": "Buyer", "invoice_id": "Invoice", "batch_id": "Batch",
+    "amount": "Amount", "items": "Invoice items", "reason": "Reason",
+    "payment_terms_days": "Payment terms (days)",
+}
+
+
+@app.exception_handler(Exception)
+async def unhandled_handler(_, exc: Exception):
+    # Kabhi bare "Error 500" na dikhe: takraav (duplicate) par saaf message,
+    # baaki par bhi user ko samajh aane wala message.
+    from sqlalchemy.exc import IntegrityError
+    if isinstance(exc, IntegrityError):
+        return err(409, "conflict",
+                   "Yeh pehle se save hai ya ek saath do entry takra gayi — page refresh karke dobara try karein")
+    return err(500, "server_error",
+               "Server par kuch gadbad ho gayi — thodi der baad dobara try karein")
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_handler(_, exc: RequestValidationError):
+    """Turn Pydantic's raw 422 detail into one clear, human message.
+
+    Without this the frontend only saw FastAPI's default {"detail": [...]}
+    shape and showed a bare "Error 422" (e.g. team member with a short
+    password). Now every validation failure says exactly what to fix.
+    """
+    first = (exc.errors() or [{}])[0]
+    loc = [str(p) for p in first.get("loc", []) if p != "body"]
+    field = loc[-1] if loc else ""
+    label = _FIELD_LABELS.get(field, field.replace("_", " ").strip().title() or "Field")
+    etype = first.get("type", "")
+    ctx = first.get("ctx") or {}
+    if field == "password" and etype == "string_too_short":
+        message = "Password must be at least 8 characters"
+    elif field == "email":
+        message = "Enter a valid email address"
+    elif etype == "missing":
+        message = f"{label} is required — please fill it in"
+    elif etype == "string_too_short" and ctx.get("min_length") == 1:
+        message = f"{label} is required — please fill it in"
+    elif etype == "string_too_short":
+        message = f"{label} is too short — at least {ctx.get('min_length', '')} characters needed".replace("  ", " ")
+    elif etype == "too_short":
+        message = f"{label}: add at least {ctx.get('min_length', 1)} item"
+    elif etype == "string_too_long":
+        message = f"{label} is too long — maximum {ctx.get('max_length', '')} characters".replace("  ", " ")
+    elif etype in ("greater_than", "greater_than_equal", "less_than", "less_than_equal"):
+        message = f"{label} has an invalid value — please check the number"
+    elif etype in ("int_parsing", "float_parsing", "decimal_parsing", "date_parsing",
+                   "datetime_parsing", "bool_parsing"):
+        message = f"{label} is not valid — please check it and try again"
+    else:
+        message = f"{label}: {first.get('msg', 'invalid value')}"
+    return err(422, "validation", message)
 
 
 # ---------- schemas ----------

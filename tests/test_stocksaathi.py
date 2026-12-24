@@ -544,3 +544,38 @@ def test_password_reset_admin_link_single_use(client, auth):
     assert c2.post("/api/auth/login", json={
         "email": "reset-me@example.com", "password": "oldpassword1"}).status_code == 401
     login_as(c2, "reset-me@example.com", "newpassword1")
+
+
+def test_validation_422_clear_message_not_bare_error(client, auth):
+    # short password (the reported screenshot case)
+    r = client.post("/api/team", headers=auth, json={
+        "name": "Amit Kumar", "email": "amit2@example.com",
+        "password": "short", "role": "Staff"})
+    assert r.status_code == 422, r.text
+    assert r.json()["error"]["message"] == "Password must be at least 8 characters"
+    assert "detail" not in r.json()
+    # empty name / bad email also clear
+    r = client.post("/api/team", headers=auth, json={
+        "name": "", "email": "amit2@example.com",
+        "password": "password123", "role": "Staff"})
+    assert r.status_code == 422 and "Name" in r.json()["error"]["message"]
+    r = client.post("/api/team", headers=auth, json={
+        "name": "Amit Kumar", "email": "not-an-email",
+        "password": "password123", "role": "Staff"})
+    assert r.status_code == 422
+    assert r.json()["error"]["message"] == "Enter a valid email address"
+    # valid add still works
+    r = client.post("/api/team", headers=auth, json={
+        "name": "Amit Kumar", "email": "amit2@example.com",
+        "password": "password123", "role": "Staff"})
+    assert r.status_code == 200, r.text
+
+
+def test_toast_popup_present_in_frontend(client):
+    html = client.get("/").text
+    assert 'id="toasts"' in html
+    assert "function toast(" in html
+    assert 'toast(m,true)' in html and 'toast(m,false)' in html
+    # teeno bhasha ke toast shabd
+    assert "हो गया —" in html and "नहीं हुआ —" in html
+    assert "Ho gaya —" in html and "Nahi hua —" in html
