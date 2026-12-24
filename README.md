@@ -121,11 +121,31 @@ The repo is Vercel-ready: `api/index.py` serves the FastAPI app and
 > cold starts and redeploys. Set `DATABASE_URL` before entering any real
 > stock, buyer or payment data.
 
+## Backup & restore
+
+- **In-app backup:** Admin → Settings → "Poora data JSON download karein"
+  (`GET /api/backup/export.json`) downloads every record of your business
+  (products, batches, buyers, invoices, payments, movements, audit) as
+  JSON. Passwords and session/reset tokens are never included. Download
+  it regularly (e.g. weekly) and keep a copy outside the app.
+- **Database backup:** on Neon, automatic point-in-time restore/history
+  is included on the free plan for a limited window — check your Neon
+  project's backup/restore settings and test a restore branch before you
+  need it. Supabase free plans have their own daily-backup limits.
+- **Restore:** there is no one-click JSON import yet. Restore means
+  restoring the Postgres database (Neon branch/PITR) or re-entering data
+  from the JSON export with support help. Test your restore path once.
+
 ## Security notes
 
 Passwords are hashed with PBKDF2 (600k iterations). Sessions use a random
 httpOnly cookie; only its SHA-256 hash is stored. Writes need a CSRF
-token (double-submit). Login is rate-limited, requests are capped at
+token (double-submit). Login, registration and password-reset are
+rate-limited with a **database-backed** counter (shared across serverless
+instances, not in-memory). Sales lock the batch rows
+(`SELECT … FOR UPDATE` on Postgres; SQLite serializes writers) and commit
+invoice + stock deduction in one transaction, so concurrent sales cannot
+oversell. Requests are capped at requests are capped at
 256 KB, and security headers (CSP, `nosniff`, frame denial) are set on
 every response. Secrets live only in environment variables —
 `.env.example` contains placeholders only.
@@ -137,11 +157,14 @@ every response. Secrets live only in environment variables —
 - Payments are **recorded**, not collected — no payment gateway, UPI
   collection or bank reconciliation. Cash/UPI is taken from the buyer
   separately and then entered here.
-- No password-reset email yet: if a team member forgets their password,
-  an Admin must set a new one for them (recreate/deactivate the member)
-  until reset-by-email is built.
-- Login rate limiting is in-memory per server instance (fine for one
-  shop; not a distributed limiter).
+- No password-reset **email** (no email service is configured, and the app
+  never claims one was sent). Instead: an Admin generates a one-time,
+  1-hour reset link in Team → "Password reset link" and hands it to the
+  member, or sets a new password directly (`POST /api/team/{id}/password`).
+  Reset tokens are stored hashed, single-use, and changing a password
+  revokes that user's old sessions. Self-service request
+  (`POST /api/auth/password-reset/request`) only creates a token; delivery
+  still needs the Admin or a future email provider.
 - Quantities are whole pieces; box quantities must convert to whole
   pieces. No GST tax calculation on invoices (GST numbers are stored and
   printed, tax breakup is not computed), no barcode-scanner hardware

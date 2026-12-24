@@ -2,6 +2,7 @@
 FMCG distributors and large shops. FastAPI + SQLAlchemy, one tenant
 (business) per registration, every query scoped by business_id."""
 import csv
+import json
 import datetime as dt
 import html as html_lib
 import io
@@ -16,19 +17,18 @@ from urllib.parse import quote
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session as DBSession
 
 from .db import get_db, init_db
-from .models import (AuditLog, Batch, Business, Buyer, DamageClaim, Invoice,
-                     InvoiceItem, Payment, Product, ReminderLog, SchemeRecord,
-                     Session, StockMovement, User)
+from .models import (AuditLog, AuthRateHit, Batch, Business, Buyer, DamageClaim,
+                     Invoice, InvoiceItem, PasswordResetToken, Payment, Product,
+                     ReminderLog, SchemeRecord, Session, StockMovement, User)
 from .security import hash_password, new_token, token_hash, verify_password
 
 app = FastAPI(title="StockSaathi", version="1.0.0")
 WEB = Path(__file__).resolve().parent.parent / "web" / "index.html"
 COOKIE = "stocksaathi_session"
-_login_hits = defaultdict(list)
 ROLES = ("Admin", "Manager", "Staff", "Accounts")
 LOCATIONS = ("godown", "shop")
 UNITS = ("piece", "box", "litre", "ml", "kg", "gram", "dozen", "packet", "bottle", "carton")
@@ -47,6 +47,7 @@ PERMISSIONS = {
     "team": ("Admin",),
     "settings": ("Admin",),
     "audit": ("Admin", "Manager"),
+    "backup": ("Admin",),
 }
 
 
@@ -233,6 +234,20 @@ class ReminderSentIn(BaseModel):
     kind: str = "due"
 
 
+class PasswordResetRequestIn(BaseModel):
+    email: str = Field(min_length=5, max_length=200)
+
+
+class PasswordResetConfirmIn(BaseModel):
+    token: str = Field(min_length=10, max_length=300)
+    password: str = Field(min_length=8, max_length=200)
+    confirm_password: str | None = None
+
+
+class AdminPasswordResetIn(BaseModel):
+    password: str = Field(min_length=8, max_length=200)
+
+
 # ---------- auth helpers ----------
 def current_user(request: Request, db: DBSession = Depends(get_db)):
     token = request.cookies.get(COOKIE)
@@ -289,6 +304,51 @@ def audit(db, user, action, entity="", entity_id=None, details=""):
     db.add(AuditLog(business_id=user.business_id, user_id=user.id, user_name=user.name,
                     action=action, entity=entity, entity_id=entity_id,
                     details=str(details)[:2000]))
+
+
+def rate_limited(db, bucket, limit, window_seconds):
+    """Shared DB-backed limiter (works across serverless instances).
+    Returns True if over limit; otherwise records this hit."""
+    now = dt.datetime.now(dt.timezone.utc)
+    cutoff = now - dt.timedelta(seconds=window_seconds)
+    db.execute(delete(AuthRateHit).where(AuthRateHit.bucket == bucket,
+                                         AuthRateHit.created_at < cutoff))
+    count = db.scalar(select(func.count()).select_from(AuthRateHit).where(
+        AuthRateHit.bucket == bucket, AuthRateHit.created_at >= cutoff)) or 0
+    if count >= limit:
+        db.commit()
+        return True
+    db.add(AuthRateHit(bucket=bucket, created_at=now))
+    db.commit()
+    return False
+
+
+def client_ip(request):
+    return request.client.host if request and request.client else "?"
+
+
+def _for_update(stmt, db):
+    # SQLite has no row locks (its write lock + busy_timeout serializes
+    # writers); Postgres gets real SELECT ... FOR UPDATE.
+    if db.bind is not None and db.bind.dialect.name != "sqlite":
+        stmt = stmt.with_for_update()
+    return stmt.execution_options(populate_existing=True)
+
+
+def lock_business(db, business_id):
+    return db.scalar(_for_update(
+        select(Business).where(Business.id == business_id), db))
+
+
+def lock_batches(db, business_id, product_ids):
+    """Lock all batch rows for the products (stable id order = no deadlock
+    between concurrent invoices) and refresh quantities after waiting."""
+    if not product_ids:
+        return []
+    return list(db.scalars(_for_update(
+        select(Batch).where(Batch.business_id == business_id,
+                            Batch.product_id.in_(sorted(set(product_ids))))
+        .order_by(Batch.id), db)))
 
 
 def money(v):
@@ -521,8 +581,11 @@ def index():
 
 
 @app.post("/api/auth/register")
-def register(data: RegisterIn, db: DBSession = Depends(get_db)):
+def register(data: RegisterIn, request: Request, db: DBSession = Depends(get_db)):
     email = data.email.strip().lower()
+    if rate_limited(db, f"register:{client_ip(request)}", 60, 3600) or \
+            rate_limited(db, f"register-email:{email}", 10, 3600):
+        return err(429, "rate_limited", "Too many registrations, try again later")
     if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
         return err(422, "invalid_email", "Enter a valid email address")
     if data.confirm_password is not None and data.confirm_password != data.password:
@@ -541,11 +604,9 @@ def register(data: RegisterIn, db: DBSession = Depends(get_db)):
 
 @app.post("/api/auth/login")
 def login(data: LoginIn, request: Request, db: DBSession = Depends(get_db)):
-    ip = request.client.host if request.client else "?"
-    hits = [t for t in _login_hits[ip] if time.time() - t < 300]
-    if len(hits) >= 10:
+    if rate_limited(db, f"login:{client_ip(request)}", 60, 300) or \
+            rate_limited(db, f"login-email:{data.email.strip().lower()}", 10, 300):
         return err(429, "rate_limited", "Too many login attempts, wait 5 minutes")
-    _login_hits[ip] = hits + [time.time()]
     user = db.scalar(select(User).where(User.email == data.email.strip().lower()))
     if not user or user.is_active is False or not verify_password(data.password, user.password_hash):
         return err(401, "bad_credentials", "Email or password is wrong")
@@ -651,6 +712,137 @@ def list_audit(limit: int = 100, db: DBSession = Depends(get_db), user=Depends(r
                        "entity": r.entity, "entity_id": r.entity_id,
                        "details": r.details, "created_at": r.created_at.isoformat()}
                       for r in rows]}
+
+
+# ---------- backup export & password reset ----------
+def _row_out(row):
+    out = {}
+    for col in row.__table__.columns:
+        if col.name in ("password_hash", "token_hash", "csrf_token"):
+            continue
+        v = getattr(row, col.name)
+        out[col.name] = v.isoformat() if isinstance(v, (dt.date, dt.datetime)) else \
+            (str(v) if isinstance(v, Decimal) else v)
+    return out
+
+
+@app.get("/api/backup/export.json")
+def backup_export(db: DBSession = Depends(get_db), user=Depends(require_user)):
+    """Admin-only full JSON backup of THIS business (no passwords/tokens)."""
+    require_perm(user, "backup")
+    bid = user.business_id
+    def rows(model):
+        return [_row_out(r) for r in db.scalars(
+            select(model).where(model.business_id == bid).order_by(model.id))]
+    payload = {
+        "app": "stocksaathi", "version": 1,
+        "exported_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "business": _row_out(user.business),
+        "users": rows(User), "products": rows(Product), "batches": rows(Batch),
+        "stock_movements": rows(StockMovement), "scheme_records": rows(SchemeRecord),
+        "damage_claims": rows(DamageClaim), "buyers": rows(Buyer),
+        "invoices": rows(Invoice), "invoice_items": rows(InvoiceItem),
+        "payments": rows(Payment), "reminder_logs": rows(ReminderLog),
+        "audit_logs": rows(AuditLog),
+    }
+    audit(db, user, "backup_export", "business", bid, "JSON backup downloaded")
+    db.commit()
+    stamp = dt.date.today().isoformat()
+    return Response(json.dumps(payload, ensure_ascii=False, indent=1),
+                    media_type="application/json",
+                    headers={"Content-Disposition":
+                             f'attachment; filename="stocksaathi-backup-{stamp}.json"'})
+
+
+def _make_reset_token(db, target):
+    # Invalidate older unused tokens, issue a fresh 1-hour single-use one.
+    for old in db.scalars(select(PasswordResetToken).where(
+            PasswordResetToken.user_id == target.id,
+            PasswordResetToken.used_at.is_(None))):
+        old.used_at = dt.datetime.now(dt.timezone.utc)
+    token = new_token()
+    db.add(PasswordResetToken(
+        user_id=target.id, token_hash=token_hash(token),
+        expires_at=dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=1)))
+    return token
+
+
+@app.post("/api/auth/password-reset/request")
+def password_reset_request(data: PasswordResetRequestIn, request: Request,
+                           db: DBSession = Depends(get_db)):
+    """No email service is configured, so we never claim an email was sent.
+    A token is created; delivery is via the business Admin (who can generate
+    and hand over the link), or a future email provider. Response is the
+    same whether or not the email exists (no account enumeration)."""
+    email = data.email.strip().lower()
+    if rate_limited(db, f"reset:{client_ip(request)}", 10, 3600) or \
+            rate_limited(db, f"reset-email:{email}", 5, 3600):
+        return err(429, "rate_limited", "Too many reset requests, try again later")
+    target = db.scalar(select(User).where(User.email == email))
+    if target and target.is_active is not False:
+        _make_reset_token(db, target)
+        db.commit()
+    return {"ok": True, "message": "If this email is registered, ask your "
+            "business Admin for the reset link (no email is sent by the app)."}
+
+
+@app.post("/api/team/{member_id}/password-reset-link")
+def admin_reset_link(member_id: int, db: DBSession = Depends(get_db),
+                     user=Depends(require_user)):
+    """Admin generates a one-time reset link to hand to the team member."""
+    require_perm(user, "team")
+    member = db.scalar(select(User).where(User.id == member_id,
+                                          User.business_id == user.business_id))
+    if not member:
+        raise _Http(404, "not_found", "Team member not found")
+    token = _make_reset_token(db, member)
+    audit(db, user, "password_reset_link", "user", member.id, member.email)
+    db.commit()
+    return {"reset_token": token, "expires_in_minutes": 60,
+            "reset_path": f"/?reset_token={token}",
+            "note": "Give this link to the member yourself; the app sends no email."}
+
+
+@app.post("/api/team/{member_id}/password")
+def admin_set_password(member_id: int, data: AdminPasswordResetIn,
+                       db: DBSession = Depends(get_db), user=Depends(require_user)):
+    require_perm(user, "team")
+    member = db.scalar(select(User).where(User.id == member_id,
+                                          User.business_id == user.business_id))
+    if not member:
+        raise _Http(404, "not_found", "Team member not found")
+    member.password_hash = hash_password(data.password)
+    db.execute(delete(Session).where(Session.user_id == member.id))
+    audit(db, user, "password_reset_admin", "user", member.id, member.email)
+    db.commit()
+    return {"ok": True}
+
+
+@app.post("/api/auth/password-reset/confirm")
+def password_reset_confirm(data: PasswordResetConfirmIn, request: Request,
+                           db: DBSession = Depends(get_db)):
+    if rate_limited(db, f"reset-confirm:{client_ip(request)}", 20, 3600):
+        return err(429, "rate_limited", "Too many attempts, try again later")
+    if data.confirm_password is not None and data.confirm_password != data.password:
+        return err(422, "password_mismatch", "Dono password ek jaise nahi hain")
+    row = db.scalar(select(PasswordResetToken).where(
+        PasswordResetToken.token_hash == token_hash(data.token)))
+    now = dt.datetime.now(dt.timezone.utc)
+    if not row or row.used_at is not None:
+        return err(422, "invalid_token", "Reset link is invalid or already used")
+    exp = row.expires_at if row.expires_at.tzinfo else \
+        row.expires_at.replace(tzinfo=dt.timezone.utc)
+    if exp < now:
+        return err(422, "expired_token", "Reset link has expired, ask Admin for a new one")
+    target = db.get(User, row.user_id)
+    if not target or target.is_active is False:
+        return err(422, "invalid_token", "Reset link is invalid or already used")
+    target.password_hash = hash_password(data.password)
+    row.used_at = now
+    db.execute(delete(Session).where(Session.user_id == target.id))  # revoke old sessions
+    audit(db, target, "password_reset", "user", target.id, target.email)
+    db.commit()
+    return {"ok": True, "message": "Password changed. Please log in again."}
 
 
 # ---------- dashboard ----------
@@ -920,6 +1112,7 @@ def transfer_stock(data: TransferIn, db: DBSession = Depends(get_db),
     if data.from_location == data.to_location:
         return err(422, "same_location", "From and to location must differ")
     product = get_product(db, user, data.product_id, include_archived=False)
+    lock_batches(db, user.business_id, [product.id])
     if data.batch_id:
         batches = [get_batch(db, user, data.batch_id)]
         if batches[0].product_id != product.id:
@@ -963,6 +1156,8 @@ def adjust_stock(data: AdjustmentIn, db: DBSession = Depends(get_db),
         return err(422, "invalid_kind", "Kind must be damaged, expired or other")
     if not data.reason.strip():
         return err(422, "reason_required", "Reason is mandatory for adjustment")
+    _b0 = get_batch(db, user, data.batch_id)
+    lock_batches(db, user.business_id, [_b0.product_id])
     batch = get_batch(db, user, data.batch_id)
     have = getattr(batch, f"qty_{data.location}")
     if have < data.qty:
@@ -999,6 +1194,7 @@ def scheme_stock(data: SchemeIn, db: DBSession = Depends(get_db), user=Depends(r
         move(db, user, product.id, batch.id, "scheme_in", data.location, data.qty,
              reason=data.note)
     else:
+        lock_batches(db, user.business_id, [product.id])
         if available_pieces(db, user, product.id) < data.qty:
             return err(422, "insufficient_stock",
                        f"Not enough non-expired stock for {product.name}")
@@ -1257,6 +1453,12 @@ def create_invoice(data: InvoiceIn, db: DBSession = Depends(get_db),
         lines.append((product, item, pieces, Decimal(rate),
                       (Decimal(item.qty) * Decimal(rate)).quantize(Decimal("0.01"))))
         demand[product.id] += pieces
+    # Atomic sale: lock business (invoice counter) + batch rows first, then
+    # re-check availability on the locked/refreshed rows. Concurrent invoices
+    # serialize here; invoice + stock deduction commit in ONE transaction,
+    # and any error below rolls the whole thing back (no partial sale).
+    lock_business(db, user.business_id)
+    lock_batches(db, user.business_id, list(demand))
     for product_id, pieces in demand.items():
         product = get_product(db, user, product_id)
         available = available_pieces(db, user, product_id)
@@ -1271,7 +1473,7 @@ def create_invoice(data: InvoiceIn, db: DBSession = Depends(get_db),
     total = sum(line[4] for line in lines)
     if data.received > total:
         return err(422, "overpayment", "Received amount is more than invoice total")
-    business = user.business
+    business = lock_business(db, user.business_id) or user.business
     business.invoice_counter = (business.invoice_counter or 1000) + 1
     number = f"INV-{business.invoice_counter}"
     invoice = Invoice(business_id=user.business_id, buyer_id=buyer.id, number=number,

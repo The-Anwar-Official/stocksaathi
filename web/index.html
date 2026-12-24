@@ -299,7 +299,8 @@ canvas.donut{width:100%;max-width:100%;height:200px;display:block}
 <label>Address<input id="setAddress"></label><label>City<input id="setCity"></label>
 <label>GST<input id="setGst"></label>
 <label>Expiry alert days (comma se)<input id="setExpiryDays" placeholder="90,30,7,1"></label></div>
-<button id="settingsSave">Settings save karein</button></div>
+<button id="settingsSave">Settings save karein</button>
+<p class="muted">Backup (Admin only): <a href="/api/backup/export.json">Poora data JSON download karein</a> — password/token isme nahi hote.</p></div>
 </section>
 
 <section id="view-audit" class="hidden">
@@ -790,11 +791,14 @@ async function loadTeam(){
         <td><select onchange="teamRole(${u.id},this.value)">
           ${["Admin","Manager","Staff","Accounts"].map(role=>`<option ${role===u.role?"selected":""}>${role}</option>`).join("")}
           </select>
-          <button class="ghost small" onclick="teamActive(${u.id},${!u.is_active})">${u.is_active?"Deactivate":"Activate"}</button></td></tr>`));
+          <button class="ghost small" onclick="teamActive(${u.id},${!u.is_active})">${u.is_active?"Deactivate":"Activate"}</button>
+          <button class="ghost small" onclick="teamReset(${u.id})">Password reset link</button></td></tr>`));
   }catch(e){$("teamList").innerHTML=`<p class="muted">${esc(e.message)} Team sirf Admin dekh sakta hai.</p>`;}
 }
 window.teamRole=async(id,role)=>{try{await api("/api/team/"+id,{method:"PATCH",body:{role}});
   showOk("Role update ho gaya.");await loadTeam();}catch(e){showErr(e);}};
+window.teamReset=async(id)=>{try{const r=await api("/api/team/"+id+"/password-reset-link",{method:"POST",body:{}});
+  prompt("Yeh one-time reset link member ko khud dein (1 ghante me expire, app email nahi bhejta):",location.origin+r.reset_path);}catch(e){showErr(e);}};
 window.teamActive=async(id,is_active)=>{try{await api("/api/team/"+id,{method:"PATCH",body:{is_active}});
   showOk("Team update ho gaya.");await loadTeam();}catch(e){showErr(e);}};
 $("teamAdd").onclick=async()=>{try{
@@ -1239,4 +1243,10 @@ api("/api/me").then(async m=>{me=m;csrf=m.csrf_token;
   $("who").textContent=`${me.business.name} · ${me.name} (${me.role})`;
   if(typeof updateHeaderAuth==="function")updateHeaderAuth();
   fillSettings();await refreshLookups();await loadDash();}).catch(()=>{});
+(async()=>{const rt=new URLSearchParams(location.search).get("reset_token");if(!rt)return;
+  const pw=prompt("Naya password likhein (kam se kam 8 akshar):");if(!pw)return;
+  try{const r=await fetch("/api/auth/password-reset/confirm",{method:"POST",credentials:"same-origin",
+    headers:{"Content-Type":"application/json"},body:JSON.stringify({token:rt,password:pw,confirm_password:pw})});
+    const d=await r.json();alert(r.ok?"Password badal gaya. Ab login karein.":((d.error||{}).message||"Reset nahi hua"));
+    history.replaceState(null,"","/");}catch(e){alert("Reset nahi hua, dobara try karein.");}})();
 </script></body></html>

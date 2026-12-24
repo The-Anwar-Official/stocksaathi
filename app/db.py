@@ -1,5 +1,5 @@
 import os
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
 from .models import Base
@@ -34,7 +34,15 @@ def default_database_url():
 DATABASE_URL = normalize_database_url(
     os.environ.get("DATABASE_URL", "").strip() or default_database_url())
 if DATABASE_URL.startswith("sqlite"):
-    engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+    engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False, "timeout": 30})
+
+    @event.listens_for(engine, "connect")
+    def _sqlite_pragmas(conn, _rec):  # concurrent writers wait instead of erroring
+        cur = conn.cursor()
+        cur.execute("PRAGMA journal_mode=WAL")
+        cur.execute("PRAGMA busy_timeout=30000")
+        cur.execute("PRAGMA synchronous=NORMAL")
+        cur.close()
 else:
     # Serverless-friendly: no long-lived pool held by frozen functions.
     engine = create_engine(DATABASE_URL, poolclass=NullPool, pool_pre_ping=True)

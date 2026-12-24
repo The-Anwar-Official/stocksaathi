@@ -436,3 +436,111 @@ def test_top_header_and_three_languages(client):
     assert 'localStorage.getItem("stocksaathi-lang")' in home
     assert 'localStorage.setItem("stocksaathi-lang",l)' in home
     assert 'if(!LANGS.includes(lang))lang="en"' in home  # default English
+
+
+def test_concurrent_sales_cannot_oversell(client, auth):
+    """Two simultaneous invoices for the last stock: exactly one succeeds."""
+    import threading
+    from fastapi.testclient import TestClient
+    from app.main import app
+    p = make_product(client, auth, sku="RACE-1")
+    add_stock(client, auth, p["id"], qty=10)
+    b = make_buyer(client, auth)
+    # second session for same business (team member)
+    r = client.post("/api/team", headers=auth, json={
+        "name": "Staff2", "email": "race-staff@example.com",
+        "password": "password123", "role": "Staff"})
+    assert r.status_code == 200, r.text
+    results = []
+
+    def sell(email):
+        c = TestClient(app)
+        h = login_as(c, email)
+        results.append(make_invoice(c, h, b["id"], p["id"], qty=10).status_code)
+
+    # owner email is unknown here; use two staff sessions instead
+    r = client.post("/api/team", headers=auth, json={
+        "name": "Staff3", "email": "race-staff3@example.com",
+        "password": "password123", "role": "Staff"})
+    assert r.status_code == 200, r.text
+    threads = [threading.Thread(target=sell, args=(e,))
+               for e in ("race-staff@example.com", "race-staff3@example.com")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=60)
+    assert sorted(results) == [200, 422], results
+    detail = client.get(f"/api/products/{p['id']}", headers=auth).json()
+    assert detail["qty_total"] == 0  # never negative, never oversold
+    invs = client.get("/api/invoices", headers=auth).json()
+    assert invs["total"] == 1  # failed sale left no partial invoice
+
+
+def test_db_rate_limit_login_and_register(client):
+    for _ in range(10):
+        r = client.post("/api/auth/login", json={
+            "email": "ratelimit@example.com", "password": "wrong-password"})
+        assert r.status_code == 401
+    r = client.post("/api/auth/login", json={
+        "email": "ratelimit@example.com", "password": "wrong-password"})
+    assert r.status_code == 429
+    # hits are in the DB (shared), not process memory
+    from app.db import SessionLocal
+    from app.models import AuthRateHit
+    from sqlalchemy import func, select
+    db = SessionLocal()
+    n = db.scalar(select(func.count()).select_from(AuthRateHit).where(
+        AuthRateHit.bucket == "login-email:ratelimit@example.com"))
+    db.close()
+    assert n >= 10
+
+
+def test_backup_export_admin_only_no_secrets(client, auth):
+    p = make_product(client, auth, sku="BK-1")
+    add_stock(client, auth, p["id"], qty=5)
+    r = client.get("/api/backup/export.json", headers=auth)
+    assert r.status_code == 200
+    assert "attachment" in r.headers["content-disposition"]
+    data = r.json()
+    assert data["app"] == "stocksaathi"
+    assert any(x["sku"] == "BK-1" for x in data["products"])
+    assert "password_hash" not in r.text and "token_hash" not in r.text
+    # staff cannot export
+    client.post("/api/team", headers=auth, json={
+        "name": "Staff Bk", "email": "bk-staff@example.com",
+        "password": "password123", "role": "Staff"})
+    from fastapi.testclient import TestClient
+    from app.main import app
+    c2 = TestClient(app)
+    h2 = login_as(c2, "bk-staff@example.com")
+    assert c2.get("/api/backup/export.json", headers=h2).status_code == 403
+
+
+def test_password_reset_admin_link_single_use(client, auth):
+    client.post("/api/team", headers=auth, json={
+        "name": "Member M", "email": "reset-me@example.com",
+        "password": "oldpassword1", "role": "Staff"})
+    team = client.get("/api/team", headers=auth).json()["items"]
+    member = [u for u in team if u["email"] == "reset-me@example.com"][0]
+    r = client.post(f"/api/team/{member['id']}/password-reset-link",
+                    headers=auth, json={})
+    assert r.status_code == 200, r.text
+    token = r.json()["reset_token"]
+    # self-service request never claims email sent, same reply for unknown
+    r2 = client.post("/api/auth/password-reset/request",
+                     json={"email": "nobody-xyz@example.com"})
+    assert r2.status_code == 200 and "Admin" in r2.json()["message"]
+    # confirm works once
+    r3 = client.post("/api/auth/password-reset/confirm", json={
+        "token": token, "password": "newpassword1",
+        "confirm_password": "newpassword1"})
+    assert r3.status_code == 200, r3.text
+    r4 = client.post("/api/auth/password-reset/confirm", json={
+        "token": token, "password": "anotherpass1"})
+    assert r4.status_code == 422  # single-use
+    from fastapi.testclient import TestClient
+    from app.main import app
+    c2 = TestClient(app)
+    assert c2.post("/api/auth/login", json={
+        "email": "reset-me@example.com", "password": "oldpassword1"}).status_code == 401
+    login_as(c2, "reset-me@example.com", "newpassword1")
