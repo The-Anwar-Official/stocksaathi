@@ -10,7 +10,8 @@ from app.db import init_db
 from app.main import app
 
 init_db()
-TODAY = dt.date.today()
+from zoneinfo import ZoneInfo
+TODAY = dt.datetime.now(ZoneInfo('Asia/Kolkata')).date()  # app ka 'aaj' IST me hai
 _counter = [0]
 
 

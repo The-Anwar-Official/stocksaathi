@@ -187,7 +187,8 @@ animation:toast-in .22s ease-out;overflow-wrap:anywhere}
 <label>Supplier<input id="pSupplier"></label></div>
 <button id="productSave">Save product</button>
 <button class="ghost" id="productClear">Clear</button></div>
-<label>Search product / SKU / barcode<input id="productQ"></label><p><button type="button" class="ghost" id="scanForSearch">Camera se scan karke product dhoondhein</button></p>
+<label>Search product / SKU / barcode<input id="productQ"></label>
+<label style="display:block;margin:6px 0"><input type="checkbox" id="productArchived" style="width:auto"> Archived products dekhein</label><p><button type="button" class="ghost" id="scanForSearch">Camera se scan karke product dhoondhein</button></p>
 <div class="panel scroll" id="productList"></div>
 </section>
 
@@ -251,10 +252,11 @@ animation:toast-in .22s ease-out;overflow-wrap:anywhere}
 <label>Mobile<input id="bMobile"></label><label>WhatsApp<input id="bWhatsapp"></label>
 <label>Email<input id="bEmail" type="email"></label><label>Address<input id="bAddress"></label>
 <label>City<input id="bCity"></label><label>GST<input id="bGst"></label>
-<label>Payment terms (days)<select id="bTerms"><option>15</option><option>30</option><option>45</option><option>7</option><option>0</option></select></label></div>
+<label>Payment terms (days)<select id="bTerms"><option>15</option><option>30</option><option>45</option><option>60</option><option>90</option><option>7</option><option>0</option></select></label></div>
 <button id="buyerSave">Save buyer</button>
 <button class="ghost" id="buyerClear">Clear</button></div>
 <label>Search buyer<input id="buyerQ"></label>
+<label style="display:block;margin:6px 0"><input type="checkbox" id="buyerArchived" style="width:auto"> Archived buyers dekhein</label>
 <div class="panel scroll" id="buyerList"></div>
 <div id="buyerDetail"></div>
 </section>
@@ -347,7 +349,12 @@ const inrShort=n=>{const v=Number(n||0),a=Math.abs(v),sign=v<0?"-":"";
  return sign+"₹"+a.toLocaleString("en-IN",{maximumFractionDigits:Number.isInteger(a)?0:2});};
 const moneyShort=(v,cls="r")=>`<span class="${cls}" title="${esc(inr(v))}">${esc(inrShort(v))}</span>`;
 const num=n=>Number(n||0).toLocaleString("en-IN");
+const _inflight=new Map();
 async function api(path,opts={}){
+  // Double-click par wahi request do baar na jaye (invoice/payment duplicate).
+  const _key=(opts.method||"GET")+" "+path+" "+(opts.body?JSON.stringify(opts.body):"");
+  if(opts.method&&opts.method!=="GET"&&_inflight.has(_key))return _inflight.get(_key);
+  const _run=(async()=>{
   const r=await fetch(path,{method:opts.method||"GET",credentials:"same-origin",
     headers:{"Content-Type":"application/json","X-CSRF-Token":csrf},
     body:opts.body?JSON.stringify(opts.body):undefined});
@@ -362,6 +369,10 @@ async function api(path,opts={}){
     throw new Error(msg||("Error "+r.status));
   }
   return data;
+  })();
+  if(opts.method&&opts.method!=="GET"){_inflight.set(_key,_run);
+    _run.finally(()=>setTimeout(()=>_inflight.delete(_key),800));}
+  return _run;
 }
 // Popup/toast: har add, edit, delete par safalta ya nakami saaf dikhti hai.
 // Text i18n se English/Hindi/Roman me badal jata hai.
@@ -379,8 +390,8 @@ function toast(m,ok){
 function showErr(e){const m=e.message||String(e);$("appErr").textContent=m;$("appOk").textContent="";toast(m,false);}
 function showOk(m){$("appOk").textContent=m;$("appErr").textContent="";toast(m,true);}
 const val=id=>$(id).value.trim();
-const fnum=id=>parseFloat($(id).value)||0;
-const inum=id=>parseInt($(id).value)||0;
+const fnum=id=>{const v=parseFloat($(id).value);return Number.isFinite(v)?v:0;};
+const inum=id=>{const v=parseInt($(id).value);return Number.isFinite(v)?v:0;};
 function table(head,rows){return rows.length?
   `<table><thead><tr>${head.map(h=>`<th${h[1]?' class="num"':""}>${h[0]}</th>`).join("")}</tr></thead>
    <tbody>${rows.join("")}</tbody></table>`:'<p class="muted">Abhi kuch nahi hai.</p>';}
@@ -392,9 +403,10 @@ document.querySelectorAll("[data-eye]").forEach(b=>b.onclick=()=>{const i=$(b.da
   i.type=i.type==="password"?"text":"password";b.textContent=i.type==="password"?"Dekhein":"Chhupayein";i.focus();});
 document.addEventListener("focusin",e=>{if(e.target.matches&&e.target.matches('input[type="number"]'))e.target.select();});
 function sessionExpired(){me=null;csrf="";if(typeof updateHeaderAuth==="function")updateHeaderAuth();$("app").classList.add("hidden");$("demoDash").classList.remove("hidden");$("auth").classList.remove("hidden");
+  $("aPass").value="";$("aPass2").value="";
   $("authErr").textContent="Session khatm ho gaya — dobara log in karein.";}
 // ----- auth -----
-$("authToggle").onclick=()=>{registering=!registering;
+$("authToggle").onclick=()=>{registering=!registering;$("authErr").textContent="";
   $("regFields").classList.toggle("hidden",!registering);$("confirmWrap").classList.toggle("hidden",!registering);$("aPass").autocomplete=registering?"new-password":"current-password";
   $("authTitle").textContent=registering?"Register — naya business":"Log in";
   $("authBtn").textContent=registering?"Register karein":"Log in";
@@ -405,7 +417,7 @@ $("authBtn").onclick=async()=>{try{
     email:val("aEmail"),password:$("aPass").value,confirm_password:$("aPass2").value}
     :{email:val("aEmail"),password:$("aPass").value};
   const r=await api(registering?"/api/auth/register":"/api/auth/login",{method:"POST",body});
-  csrf=r.csrf_token;await enter();
+  csrf=r.csrf_token;$("aPass").value="";$("aPass2").value="";await enter();
 }catch(e){$("authErr").textContent=e.message;toast(e.message,false);}};
 $("logout").onclick=async()=>{try{await api("/api/auth/logout",{method:"POST",body:{}});}catch(e){}
   location.reload();};
@@ -414,7 +426,14 @@ async function enter(){
   $("auth").classList.add("hidden");$("demoDash").classList.add("hidden");$("app").classList.remove("hidden");
   $("who").textContent=`${me.business.name} · ${me.name} (${me.role})`;
   if(typeof updateHeaderAuth==="function")updateHeaderAuth();
-  fillSettings();await refreshLookups();await loadDash();
+  applyRoleNav();fillSettings();await refreshLookups();await loadDash();
+}
+function applyRoleNav(){
+  if(!me)return;const perms=me.permissions||[];
+  const need={reports:"reports",team:"team",settings:"settings",audit:"audit"};
+  document.querySelectorAll("#nav [data-view]").forEach(btn=>{
+    const p=need[btn.dataset.view];
+    btn.classList.toggle("hidden",!!(p&&!perms.includes(p)));});
 }
 function fillSettings(){const b=me.business;
   $("setName").value=b.name;$("setPhone").value=b.phone;$("setAddress").value=b.address;
@@ -567,9 +586,14 @@ function movementTable(rows){return table([["Date"],["Product"],["Batch"],["Type
    <td>${esc(m.reason)}</td></tr>`));}
 
 // ----- products -----
+let _prodSeq=0;
 async function loadProducts(){
+  const seq=++_prodSeq;
   const q=encodeURIComponent(val("productQ"));
-  const r=await api("/api/products?q="+q);products=r.items;
+  const arch=$("productArchived").checked?"&archived=true":"";
+  const r=await api("/api/products?q="+q+arch);
+  if(seq!==_prodSeq)return; // purana jawab naye ko na kaate
+  if(!arch)products=r.items;
   $("productList").innerHTML=table(
     [["Product"],["SKU"],["Company"],["Godown",1],["Shop",1],["Total",1],["Value",1],["Nearest expiry"],[""]],
     r.items.map(p=>`<tr><td><b>${esc(p.name)}</b><br><span class="muted">${esc(p.category)} · ${p.pieces_per_box} pcs/box · sell ${inr(p.selling_price)}</span>
@@ -579,7 +603,8 @@ async function loadProducts(){
       <td class="num">${num(p.qty_shop)}</td><td class="num"><b>${num(p.qty_total)}</b></td>
       <td class="num">${inr(p.stock_value)}</td><td>${esc(p.nearest_expiry||"-")}</td>
       <td><button class="ghost small" onclick="editProduct(${p.id})">Edit</button>
-      <button class="ghost small" onclick="archiveProduct(${p.id})">Archive</button></td></tr>`));
+      ${p.archived?`<button class="ghost small" onclick="unarchiveProduct(${p.id})">Restore</button>`
+        :`<button class="ghost small" onclick="archiveProduct(${p.id})">Archive</button>`}</td></tr>`));
 }
 window.editProduct=id=>{const p=products.find(x=>x.id===id);if(!p)return;
   $("pId").value=p.id;$("pName").value=p.name;$("pSku").value=p.sku;$("pCategory").value=p.category;
@@ -588,9 +613,14 @@ window.editProduct=id=>{const p=products.find(x=>x.id===id);if(!p)return;
   $("pSelling").value=p.selling_price;$("pLow").value=p.low_stock_threshold;
   $("pSupplier").value=p.supplier;$("productFormTitle").textContent="Edit product";
   window.scrollTo({top:0,behavior:"smooth"});};
-window.archiveProduct=async id=>{try{await api(`/api/products/${id}/archive`,{method:"POST",body:{}});
+window.archiveProduct=async id=>{const p=products.find(x=>x.id===id);
+  if(!confirm((p?p.name:"Product")+" archive karein? List se hat jayega, Archived me Restore milega."))return;
+  try{await api(`/api/products/${id}/archive`,{method:"POST",body:{}});
   showOk("Product archive ho gaya.");await refreshLookups();await loadProducts();}catch(e){showErr(e);}};
+window.unarchiveProduct=async id=>{try{await api(`/api/products/${id}/unarchive`,{method:"POST",body:{}});
+  showOk("Product wapas aa gaya.");await refreshLookups();await loadProducts();}catch(e){showErr(e);}};
 $("productClear").onclick=()=>{$("pId").value="";["pName","pSku","pCategory","pCompany","pBarcode","pSupplier"].forEach(id=>$(id).value="");
+  $("pUnit").value="piece";$("pPpb").value=1;$("pPurchase").value=0;$("pSelling").value=0;$("pLow").value=10;
   $("productFormTitle").textContent="New product";};
 $("productSave").onclick=async()=>{try{
   if(!val("pName"))throw new Error("Product ka naam likhein");
@@ -603,7 +633,8 @@ $("productSave").onclick=async()=>{try{
   else await api("/api/products",{method:"POST",body});
   showOk("Product save ho gaya.");$("productClear").click();
   await refreshLookups();await loadProducts();}catch(e){showErr(e);}};
-$("productQ").oninput=()=>loadProducts().catch(showErr);
+let _pqT;$("productQ").oninput=()=>{clearTimeout(_pqT);_pqT=setTimeout(()=>loadProducts().catch(showErr),250);};
+$("productArchived").onchange=()=>loadProducts().catch(showErr);
 
 // ----- stock -----
 async function loadStock(){
@@ -625,7 +656,7 @@ async function loadStock(){
       </select></td></tr>`));
 }
 window.claimStatus=async(id,status)=>{try{await api("/api/claims/"+id,{method:"PATCH",body:{status}});
-  showOk("Claim status update ho gaya.");await loadStock();}catch(e){showErr(e);}};
+  showOk("Claim status update ho gaya.");await loadStock();}catch(e){showErr(e);await loadStock().catch(()=>{});}};
 $("stockAdd").onclick=async()=>{try{
   if(!inum("sProduct"))throw new Error("Pehle product chunein — product nahi hai to pehle Products me add karein");
   if(!val("sBatch"))throw new Error("Batch number likhein");
@@ -635,36 +666,45 @@ $("stockAdd").onclick=async()=>{try{
     expiry_date:$("sExpiry").value||null,qty:fnum("sQty"),unit_type:$("sUnit").value,
     location:$("sLoc").value,
     purchase_price:$("sPrice").value===""?null:fnum("sPrice"),note:val("sNote")}});
-  showOk("Stock add ho gaya.");await loadStock();}catch(e){showErr(e);}};
+  showOk("Stock add ho gaya.");$("sBatch").value="";$("sQty").value=1;$("sPrice").value="";$("sNote").value="";
+  await loadStock();}catch(e){showErr(e);}};
 $("transferBtn").onclick=async()=>{try{
   if(!inum("tProduct"))throw new Error("Pehle product chunein");
   if(inum("tQty")<=0)throw new Error("Quantity 0 se zyada likhein");
   await api("/api/stock/transfer",{method:"POST",body:{product_id:inum("tProduct"),
     qty:inum("tQty"),from_location:$("tFrom").value,to_location:$("tTo").value,note:val("tNote")}});
-  showOk("Transfer ho gaya.");await loadStock();}catch(e){showErr(e);}};
+  showOk("Transfer ho gaya.");$("tQty").value=1;$("tNote").value="";await loadStock();}catch(e){showErr(e);}};
 $("adjustBtn").onclick=async()=>{try{
   if(!inum("adjBatch"))throw new Error("Pehle batch chunein — stock nahi hai to pehle stock add karein");
   if(!val("adjReason"))throw new Error("Reason likhein — adjustment ke liye reason zaroori hai");
   await api("/api/stock/adjust",{method:"POST",body:{batch_id:inum("adjBatch"),
     qty:inum("adjQty"),location:$("adjLoc").value,kind:$("adjKind").value,
     reason:val("adjReason")}});
-  showOk("Adjustment save ho gaya.");await loadStock();}catch(e){showErr(e);}};
+  showOk("Adjustment save ho gaya.");$("adjQty").value=1;$("adjReason").value="";await loadStock();}catch(e){showErr(e);}};
 $("schemeBtn").onclick=async()=>{try{
   if(!inum("schProduct"))throw new Error("Pehle product chunein");
+  if(inum("schQty")<=0)throw new Error("Quantity 0 se zyada likhein");
+  if(val("schNote").length<3)throw new Error("Scheme note likhein");
   await api("/api/stock/scheme",{method:"POST",body:{product_id:inum("schProduct"),
     qty:inum("schQty"),direction:$("schDir").value,location:$("schLoc").value,
     note:val("schNote")}});
-  showOk("Scheme record ho gaya.");await loadStock();}catch(e){showErr(e);}};
+  showOk("Scheme record ho gaya.");$("schQty").value=1;$("schNote").value="";await loadStock();}catch(e){showErr(e);}};
 $("claimBtn").onclick=async()=>{try{
   if(!val("cCompany"))throw new Error("Company ka naam likhein");
   await api("/api/claims",{method:"POST",body:{company:val("cCompany"),
     product_id:inum("cProduct")||null,batch_number:val("cBatch"),qty:inum("cQty"),
     amount:fnum("cAmount"),status:$("cStatus").value,note:val("cNote")}});
-  showOk("Damage claim record ho gaya.");await loadStock();}catch(e){showErr(e);}};
+  showOk("Damage claim record ho gaya.");$("cCompany").value="";$("cBatch").value="";
+  $("cQty").value=0;$("cAmount").value=0;$("cNote").value="";await loadStock();}catch(e){showErr(e);}};
 
 // ----- buyers -----
+let _buySeq=0;
 async function loadBuyers(){
-  const r=await api("/api/buyers?q="+encodeURIComponent(val("buyerQ")));buyers=r.items;
+  const seq=++_buySeq;
+  const arch=$("buyerArchived").checked?"&archived=true":"";
+  const r=await api("/api/buyers?q="+encodeURIComponent(val("buyerQ"))+arch);
+  if(seq!==_buySeq)return;
+  if(!arch)buyers=r.items;
   $("buyerList").innerHTML=table(
     [["Buyer"],["Mobile"],["City"],["Terms"],["Supplied",1],["Received",1],["Outstanding",1],[""]],
     r.items.map(b=>`<tr><td><b>${esc(b.name)}</b><br><span class="muted">${esc(b.shop_name)}</span></td>
@@ -673,16 +713,24 @@ async function loadBuyers(){
       <td class="num"><b>${inr(b.outstanding)}</b></td>
       <td><button class="ghost small" onclick="buyerHistory(${b.id})">History</button>
       <button class="ghost small" onclick="editBuyer(${b.id})">Edit</button>
-      <button class="ghost small" onclick="archiveBuyer(${b.id})">Archive</button></td></tr>`));
+      ${b.archived?`<button class="ghost small" onclick="unarchiveBuyer(${b.id})">Restore</button>`
+        :`<button class="ghost small" onclick="archiveBuyer(${b.id})">Archive</button>`}</td></tr>`));
 }
 window.editBuyer=id=>{const b=buyers.find(x=>x.id===id);if(!b)return;
   $("bId").value=b.id;$("bName").value=b.name;$("bShop").value=b.shop_name;
   $("bMobile").value=b.mobile;$("bWhatsapp").value=b.whatsapp;$("bEmail").value=b.email;
   $("bAddress").value=b.address;$("bCity").value=b.city;$("bGst").value=b.gst;
+  if(![...$("bTerms").options].some(o=>o.value===String(b.payment_terms_days))){
+    const o=document.createElement("option");o.value=String(b.payment_terms_days);
+    o.textContent=String(b.payment_terms_days);$("bTerms").appendChild(o);}
   $("bTerms").value=String(b.payment_terms_days);$("buyerFormTitle").textContent="Edit buyer";
   window.scrollTo({top:0,behavior:"smooth"});};
-window.archiveBuyer=async id=>{try{await api(`/api/buyers/${id}/archive`,{method:"POST",body:{}});
-  showOk("Buyer archive ho gaya.");await loadBuyers();}catch(e){showErr(e);}};
+window.archiveBuyer=async id=>{const b=buyers.find(x=>x.id===id);
+  if(!confirm((b?b.name:"Buyer")+" archive karein? List se hat jayega, Archived me Restore milega."))return;
+  try{await api(`/api/buyers/${id}/archive`,{method:"POST",body:{}});
+  showOk("Buyer archive ho gaya.");await refreshLookups();await loadBuyers();}catch(e){showErr(e);}};
+window.unarchiveBuyer=async id=>{try{await api(`/api/buyers/${id}/unarchive`,{method:"POST",body:{}});
+  showOk("Buyer wapas aa gaya.");await refreshLookups();await loadBuyers();}catch(e){showErr(e);}};
 window.buyerHistory=async id=>{try{
   const h=await api(`/api/buyers/${id}/history`);
   $("buyerDetail").innerHTML=`<div class="panel"><h3 style="margin-top:0">${esc(h.buyer.name)} — history</h3>
@@ -694,8 +742,9 @@ window.buyerHistory=async id=>{try{
 }catch(e){showErr(e);}};
 $("buyerClear").onclick=()=>{$("bId").value="";
   ["bName","bShop","bMobile","bWhatsapp","bEmail","bAddress","bCity","bGst"].forEach(id=>$(id).value="");
-  $("buyerFormTitle").textContent="New buyer";};
+  $("bTerms").value="15";$("buyerFormTitle").textContent="New buyer";};
 $("buyerSave").onclick=async()=>{try{
+  if(!val("bName"))throw new Error("Buyer ka naam likhein");
   const body={name:val("bName"),shop_name:val("bShop"),mobile:val("bMobile"),
     whatsapp:val("bWhatsapp"),email:val("bEmail"),address:val("bAddress"),
     city:val("bCity"),gst:val("bGst"),payment_terms_days:inum("bTerms")};
@@ -703,7 +752,8 @@ $("buyerSave").onclick=async()=>{try{
   else await api("/api/buyers",{method:"POST",body});
   showOk("Buyer save ho gaya.");$("buyerClear").click();
   await refreshLookups();await loadBuyers();}catch(e){showErr(e);}};
-$("buyerQ").oninput=()=>loadBuyers().catch(showErr);
+let _bqT;$("buyerQ").oninput=()=>{clearTimeout(_bqT);_bqT=setTimeout(()=>loadBuyers().catch(showErr),250);};
+$("buyerArchived").onchange=()=>loadBuyers().catch(showErr);
 
 // ----- sales -----
 function itemRow(){
@@ -758,7 +808,8 @@ $("invoiceSave").onclick=async()=>{try{
     due_date:$("invDue").value||null,items,received:fnum("invReceived"),
     payment_method:$("invMethod").value,note:val("invNote")}});
   showOk(`Invoice ${inv.number} ban gaya — total ${inr(inv.total)}, balance ${inr(inv.balance)}, due ${inv.due_date}.`);
-  $("invItems").innerHTML="";await loadSales();}catch(e){showErr(e);}};
+  $("invItems").innerHTML="";$("invReceived").value=0;$("invNote").value="";
+  $("invDate").value="";$("invDue").value="";await loadSales();}catch(e){showErr(e);}};
 
 // ----- payments & reminders -----
 async function loadPayments(){
@@ -769,7 +820,7 @@ async function loadPayments(){
     `<option value="${i.id}">${esc(i.number)} — ${esc(i.buyer_name)} — balance ${inr(i.balance)} (due ${esc(i.due_date)})</option>`).join("")
     :'<option value="">Koi pending invoice nahi hai — pehle Sales me invoice banayein</option>';
   const due=rem.items.filter(r=>r.state!=="upcoming");
-  const rows=(due.length?due:rem.items);
+  const rows=(due.length?due:rem.items.slice(0,10)); // saare upcoming ek saath na dikhayein
   $("reminderList").innerHTML=table(
     [["Remind on"],["Kind"],["Invoice"],["Buyer"],["Balance",1],["WhatsApp"],[""]],
     rows.map(r=>`<tr><td>${esc(r.remind_on)}${r.state==="today"?' <span class="badge b-warn">Aaj</span>':""}</td>
@@ -782,8 +833,8 @@ async function loadPayments(){
   $("reminderHistory").innerHTML=table([["Date"],["Invoice"],["Buyer"],["Kind"],["Channel"]],
     hist.items.map(h=>`<tr><td>${esc(h.created_at.slice(0,10))}</td><td>${esc(h.invoice_number)}</td>
       <td>${esc(h.buyer_name)}</td><td>${esc(h.kind)}</td><td>${esc(h.channel)}</td></tr>`));
-  $("paymentList").innerHTML=table([["Date"],["Invoice ID"],["Amount",1],["Method"],["Note"]],
-    pays.items.map(p=>`<tr><td>${esc(p.payment_date)}</td><td>#${p.invoice_id}</td>
+  $("paymentList").innerHTML=table([["Date"],["Invoice"],["Amount",1],["Method"],["Note"]],
+    pays.items.map(p=>`<tr><td>${esc(p.payment_date)}</td><td>${esc(p.invoice_number||("#"+p.invoice_id))}</td>
       <td class="num">${inr(p.amount)}</td><td>${esc(p.method)}</td><td>${esc(p.note)}</td></tr>`));
 }
 window.markSent=async(id,kind)=>{try{
@@ -796,6 +847,7 @@ $("paymentSave").onclick=async()=>{try{
     amount:fnum("payAmount"),payment_date:$("payDate").value||null,
     method:$("payMethod").value,note:val("payNote")}});
   showOk(`Payment save — ${r.invoice.number} balance ab ${inr(r.invoice.balance)} (${r.invoice.status}).`);
+  $("payAmount").value="";$("payNote").value="";$("payDate").value="";
   await loadPayments();}catch(e){showErr(e);}};
 
 
@@ -855,12 +907,13 @@ $("scanManualBtn").onclick=()=>{
   finishScan(code);};
 async function findByBarcode(code){
   const r=await api("/api/products?q="+encodeURIComponent(code));
-  return r.items.find(p=>String(p.barcode)===code)||r.items[0]||null;
+  return r.items.find(p=>String(p.barcode)===code)||null; // aadha match galat product de sakta hai
 }
 $("scanForSearch").onclick=()=>openScanner(async code=>{
   $("productQ").value=code;
   try{await loadProducts();
-    if(products.length)showOk("Product mil gaya: "+products[0].name);
+    const exact=products.find(p=>String(p.barcode)===code);
+    if(exact)showOk("Product mil gaya: "+exact.name);
     else showErr(new Error("Is barcode ka product nahi mila — pehle product add karein"));
   }catch(e){showErr(e);}});
 $("scanForProduct").onclick=()=>openScanner(async code=>{
@@ -877,7 +930,8 @@ $("scanForInvoice").onclick=()=>openScanner(async code=>{
     if(!found||String(found.barcode)!==code)
       throw new Error("Is barcode ka product nahi mila — pehle Products me add karein");
     let row=[...document.querySelectorAll(".item-row")].find(r=>
-      r.querySelector(".inv-product").value===String(found.id));
+      r.querySelector(".inv-product").value===String(found.id)&&
+      r.querySelector(".inv-unit").value==="pieces"); // scan = 1 piece, box wali row me na jodein
     if(row){const q=row.querySelector(".inv-qty");
       q.value=(parseFloat(q.value)||0)+1;}
     else{
@@ -958,11 +1012,14 @@ async function loadTeam(){
           <button class="ghost small" onclick="teamReset(${u.id})">Password reset link</button></td></tr>`));
   }catch(e){$("teamList").innerHTML=`<p class="muted">${esc(e.message)} Team sirf Admin dekh sakta hai.</p>`;}
 }
-window.teamRole=async(id,role)=>{try{await api("/api/team/"+id,{method:"PATCH",body:{role}});
-  showOk("Role update ho gaya.");await loadTeam();}catch(e){showErr(e);}};
+window.teamRole=async(id,role)=>{if(!confirm("Role badal kar "+role+" karein?")){await loadTeam();return;}
+  try{await api("/api/team/"+id,{method:"PATCH",body:{role}});
+  showOk("Role update ho gaya.");await loadTeam();}catch(e){showErr(e);await loadTeam().catch(()=>{});}};
 window.teamReset=async(id)=>{try{const r=await api("/api/team/"+id+"/password-reset-link",{method:"POST",body:{}});
   prompt("Yeh one-time reset link member ko khud dein (1 ghante me expire, app email nahi bhejta):",location.origin+r.reset_path);}catch(e){showErr(e);}};
-window.teamActive=async(id,is_active)=>{try{await api("/api/team/"+id,{method:"PATCH",body:{is_active}});
+window.teamActive=async(id,is_active)=>{
+  if(!is_active&&!confirm("Member band karein? Woh login nahi kar payega."))return;
+  try{await api("/api/team/"+id,{method:"PATCH",body:{is_active}});
   showOk("Team update ho gaya.");await loadTeam();}catch(e){showErr(e);}};
 $("teamAdd").onclick=async()=>{try{
   if(val("tmName").length<2)throw new Error("Name must be at least 2 characters");
@@ -973,7 +1030,9 @@ $("teamAdd").onclick=async()=>{try{
   $("tmName").value="";$("tmEmail").value="";$("tmPass").value="";
   showOk("Team member add ho gaya.");await loadTeam();}catch(e){showErr(e);}};
 $("settingsSave").onclick=async()=>{try{
-  const days=val("setExpiryDays").split(",").map(s=>parseInt(s)).filter(n=>!isNaN(n));
+  if(!val("setName"))throw new Error("Business ka naam likhein");
+  const days=val("setExpiryDays").split(",").map(s=>parseInt(s)).filter(n=>!isNaN(n)&&n>=0&&n<=3650);
+  if(!days.length)throw new Error("Expiry alert days likhein, jaise 90,30,7,1");
   me=await api("/api/settings",{method:"PATCH",body:{name:val("setName"),phone:val("setPhone"),
     address:val("setAddress"),city:val("setCity"),gst:val("setGst"),
     expiry_alert_days:days}});
@@ -1308,10 +1367,18 @@ const I18N={
 "Thu":["Thu","गुरु","Guru"],
 "Fri":["Fri","शुक्र","Shukra"],
 "Sat":["Sat","शनि","Shani"],
-"Sun":["Sun","रवि","Ravi"]
+"Sun":["Sun","रवि","Ravi"],
+"Restore":["Restore","वापस लाएँ","Wapas lao"],
+"Archived products dekhein":["Show archived products","आर्काइव प्रोडक्ट देखें","Archived products dekho"],
+"Archived buyers dekhein":["Show archived buyers","आर्काइव खरीदार देखें","Archived buyers dekho"],
+"Product wapas aa gaya.":["Product restored.","प्रोडक्ट वापस आ गया।","Product wapas aa gaya."],
+"Buyer wapas aa gaya.":["Buyer restored.","खरीदार वापस आ गया।","Buyer wapas aa gaya."],
+"Buyer ka naam likhein":["Enter the buyer name","खरीदार का नाम लिखें","Buyer ka naam likhein"],
+"Scheme note likhein":["Enter the scheme note","स्कीम नोट लिखें","Scheme note likhein"],
+"Business ka naam likhein":["Enter the business name","बिज़नेस का नाम लिखें","Business ka naam likhein"]
 };
 const LANGS=["en","hi","roman"];
-let lang=localStorage.getItem("stocksaathi-lang");
+let lang=null;try{lang=localStorage.getItem("stocksaathi-lang");}catch(e){}
 if(!LANGS.includes(lang))lang="en";
 const origText=new WeakMap(),origAttr=new WeakMap();
 function trPhrase(src){
@@ -1361,12 +1428,10 @@ function translateText(src){
         [/Payment save — (INV-[\d-]+) balance ab/g,"Payment save — $1 balance ab"]]
   };
   for(const [re,rep] of (P[lang]||[]))out=out.replace(re,rep);
-  // phrase replacements, longest first
-  const keys=Object.keys(I18N).sort((a,b)=>b.length-a.length);
-  for(const k of keys){
-    if(k.length<3)continue;
-    if(out.includes(k))out=out.split(k).join(trPhrase(k));
-  }
+  // NOTE: beech-me-shabd badalna band hai — product/buyer ke naam
+  // ("Cashmere", "Shop No 5") bhasha badalne par bigad jaate the.
+  // Sirf poora text exact match ho tabhi badalta hai (upar), baaki
+  // dynamic hisse patterns se.
   return out;
 }
 let translating=false;
@@ -1416,7 +1481,7 @@ function applyLang(redraw){
 }
 function setLang(l){
   if(!LANGS.includes(l))return;
-  lang=l;localStorage.setItem("stocksaathi-lang",l);applyLang(true);
+  lang=l;try{localStorage.setItem("stocksaathi-lang",l);}catch(e){}applyLang(true);
 }
 document.querySelectorAll("[data-lang]").forEach(b=>b.onclick=()=>setLang(b.dataset.lang));
 new MutationObserver(()=>{
@@ -1438,6 +1503,14 @@ function gotoAuth(register){
 $("hdrLogin").onclick=()=>gotoAuth(false);
 $("hdrRegister").onclick=()=>gotoAuth(true);
 $("hdrLogout").onclick=()=>$("logout").click();
+// Enter dabane se form save ho (mobile keyboard ka Go bhi kaam kare)
+[["auth","authBtn"],["view-products","productSave"],["view-buyers","buyerSave"],
+ ["view-team","teamAdd"],["view-settings","settingsSave"],["view-payments","paymentSave"]
+].forEach(([sec,btn])=>{
+  const el=$(sec);if(!el)return;
+  el.addEventListener("keydown",e=>{
+    if(e.key==="Enter"&&e.target.tagName==="INPUT"&&e.target.type!=="checkbox"){
+      e.preventDefault();$(btn).click();}});});
 applyLang(true);updateHeaderAuth();
 
 // Restore session on reload.
@@ -1445,11 +1518,14 @@ api("/api/me").then(async m=>{me=m;csrf=m.csrf_token;
   $("auth").classList.add("hidden");$("demoDash").classList.add("hidden");$("app").classList.remove("hidden");
   $("who").textContent=`${me.business.name} · ${me.name} (${me.role})`;
   if(typeof updateHeaderAuth==="function")updateHeaderAuth();
-  fillSettings();await refreshLookups();await loadDash();}).catch(()=>{});
+  applyRoleNav();fillSettings();await refreshLookups();await loadDash();}).catch(()=>{});
 (async()=>{const rt=new URLSearchParams(location.search).get("reset_token");if(!rt)return;
+  history.replaceState(null,"","/"); // token URL/history me na rahe
   const pw=prompt("Naya password likhein (kam se kam 8 akshar):");if(!pw)return;
+  const pw2=prompt("Password dobara likhein (confirm):");
+  if(pw!==pw2){alert("Dono password ek jaise nahi hain — link dobara kholein.");return;}
   try{const r=await fetch("/api/auth/password-reset/confirm",{method:"POST",credentials:"same-origin",
     headers:{"Content-Type":"application/json"},body:JSON.stringify({token:rt,password:pw,confirm_password:pw})});
     const d=await r.json();alert(r.ok?"Password badal gaya. Ab login karein.":((d.error||{}).message||"Reset nahi hua"));
-    history.replaceState(null,"","/");}catch(e){alert("Reset nahi hua, dobara try karein.");}})();
+    }catch(e){alert("Reset nahi hua, dobara try karein.");}})();
 </script></body></html>
