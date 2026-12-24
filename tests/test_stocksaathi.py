@@ -391,3 +391,20 @@ def test_frontend_auth_and_form_fixes(client):
     # Search is in product list area, not inside New product form panel
     form = html.split('id="productFormTitle"')[1].split("Save product")[0]
     assert "productQ" not in form and "Search product" not in form
+
+
+def test_dashboard_chart_data_and_public_demo(client, auth):
+    product = make_product(client, auth)
+    add_stock(client, auth, product["id"], batch="C1", qty=100, expiry_days=10)
+    buyer = make_buyer(client, auth)
+    make_invoice(client, auth, buyer["id"], product["id"], qty=10, received=50)
+    d = client.get("/api/dashboard").json()
+    assert d["today_sales"] == 150
+    assert len(d["sales_7d"]) == 7 and d["sales_7d"][-1]["sales"] == 150
+    assert d["sales_7d"][-1]["collection"] == 50
+    assert d["company_stock"] and d["godown_units"] + d["shop_units"] == d["total_stock_units"]
+    assert d["top_products"][0]["qty_pieces"] == 10
+    assert d["top_buyers"][0]["outstanding"] == 100
+    assert d["expiry_alerts"]
+    home = client.get("/").text
+    assert "Demo data" in home and "demoBody" in home and "Sales trend" in home

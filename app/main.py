@@ -686,7 +686,64 @@ def dashboard(db: DBSession = Depends(get_db), user=Depends(require_user)):
         StockMovement.business_id == user.business_id)
         .order_by(StockMovement.id.desc()).limit(15)))
     names = {p.id: p.name for p in products}
+    # ---- chart data (real DB) ----
+    today_sales = sum((Decimal(i.total) for i in invoices if i.invoice_date == today), Decimal("0"))
+    payments = list(db.scalars(select(Payment).where(Payment.business_id == user.business_id)))
+    sales_7d = []
+    for back in range(6, -1, -1):
+        day = today - dt.timedelta(days=back)
+        sales_7d.append({
+            "date": day.isoformat(), "label": day.strftime("%a %d"),
+            "sales": money(sum((Decimal(i.total) for i in invoices if i.invoice_date == day), Decimal("0"))),
+            "collection": money(sum((Decimal(p.amount) for p in payments if p.payment_date == day), Decimal("0"))),
+        })
+    prod_by_id = {p.id: p for p in products}
+    company_map = defaultdict(lambda: {"units": 0, "value": Decimal("0")})
+    godown_units = sum(b.qty_godown or 0 for b in batches)
+    shop_units = sum(b.qty_shop or 0 for b in batches)
+    for b in batches:
+        comp = (prod_by_id.get(b.product_id).company if prod_by_id.get(b.product_id) else "") or "Other"
+        company_map[comp]["units"] += b.qty_total
+        company_map[comp]["value"] += Decimal(b.qty_total) * Decimal(b.purchase_price or 0)
+    company_stock = sorted(
+        [{"company": k, "units": v["units"], "value": money(v["value"])} for k, v in company_map.items() if v["units"] > 0],
+        key=lambda x: -float(x["value"]))[:6]
+    items = list(db.scalars(select(InvoiceItem).where(InvoiceItem.business_id == user.business_id)))
+    prod_sales = defaultdict(lambda: {"qty": 0, "sales": Decimal("0")})
+    for it in items:
+        prod_sales[it.product_id]["qty"] += it.qty_pieces
+        prod_sales[it.product_id]["sales"] += Decimal(it.amount)
+    top_products = sorted(
+        [{"name": names.get(pid, ""), "qty_pieces": v["qty"], "sales": money(v["sales"])}
+         for pid, v in prod_sales.items()],
+        key=lambda x: -float(x["sales"]))[:5]
+    buyers = {b.id: b for b in db.scalars(select(Buyer).where(Buyer.business_id == user.business_id))}
+    buyer_out = defaultdict(Decimal)
+    for inv in invoices:
+        bal = Decimal(inv.total) - invoice_received(db, inv.id)
+        if bal > 0:
+            buyer_out[inv.buyer_id] += bal
+    top_buyers = sorted(
+        [{"name": buyers[bid].name if bid in buyers else "",
+          "shop_name": buyers[bid].shop_name if bid in buyers else "",
+          "outstanding": money(v)} for bid, v in buyer_out.items()],
+        key=lambda x: -float(x["outstanding"]))[:5]
+    expiry_alerts = sorted(expiry_soon + expired, key=lambda b: b.expiry_date or today)[:8]
     return {
+        "today_sales": money(today_sales),
+        "sales_7d": sales_7d,
+        "company_stock": company_stock,
+        "godown_units": godown_units, "shop_units": shop_units,
+        "top_products": top_products, "top_buyers": top_buyers,
+        "expiry_alerts": [{"product_name": names.get(b.product_id, ""),
+                           "batch_number": b.batch_number,
+                           "expiry_date": b.expiry_date.isoformat() if b.expiry_date else "",
+                           "days_to_expiry": (b.expiry_date - today).days if b.expiry_date else None,
+                           "qty_total": b.qty_total} for b in expiry_alerts],
+        "overdue_invoices": [{"number": inv.number,
+                              "buyer_name": buyers[inv.buyer_id].name if inv.buyer_id in buyers else "",
+                              "due_date": inv.due_date.isoformat(), "balance": money(bal)}
+                             for inv, bal in sorted(overdue, key=lambda x: x[0].due_date)[:8]],
         "total_products": len(products), "total_stock_units": total_units,
         "stock_value": money(stock_value),
         "expiry_soon_count": len(expiry_soon),
