@@ -1,0 +1,351 @@
+import datetime as dt
+
+from tests.conftest import (TODAY, add_stock, login_as, make_buyer, make_invoice,
+                      make_product, register)
+
+
+def test_register_login_me_and_csrf(client):
+    auth = register(client, "a@example.com")
+    me = client.get("/api/me").json()
+    assert me["role"] == "Admin" and me["business"]["name"] == "Sharma Distributors"
+    # Missing CSRF on a write is rejected.
+    r = client.post("/api/products", json={"name": "X", "sku": "X1"})
+    assert r.status_code == 403
+    r = client.post("/api/auth/logout", headers=auth, json={})
+    assert r.status_code == 200
+    assert client.get("/api/me").status_code == 401
+    login_as(client, "a@example.com")
+    assert client.get("/api/me").status_code == 200
+    r = client.post("/api/auth/login",
+                    json={"email": "a@example.com", "password": "wrong-pass"})
+    assert r.status_code == 401
+
+
+def test_tenant_isolation(client):
+    auth_a = register(client, "tenant-a@example.com", "Business A")
+    product = make_product(client, auth_a, sku="A-ONLY")
+    add_stock(client, auth_a, product["id"], qty=50)
+    buyer = make_buyer(client, auth_a)
+    inv = make_invoice(client, auth_a, buyer["id"], product["id"], qty=5).json()
+
+    from fastapi.testclient import TestClient
+    from app.main import app
+    other = TestClient(app)
+    auth_b = register(other, "tenant-b@example.com", "Business B")
+    assert other.get("/api/products").json()["total"] == 0
+    assert other.get(f"/api/products/{product['id']}").status_code == 404
+    assert other.get(f"/api/buyers/{buyer['id']}").status_code == 404
+    assert other.get(f"/api/invoices/{inv['id']}").status_code == 404
+    assert other.get("/api/dashboard").json()["total_products"] == 0
+    # Same SKU is fine in another business, duplicate in own business is not.
+    make_product(other, auth_b, sku="A-ONLY")
+    r = client.post("/api/products", headers=auth_a,
+                    json={"name": "Dup", "sku": "a-only"})
+    assert r.status_code == 409
+
+
+def test_product_batch_stock_add_and_boxes(client, auth):
+    product = make_product(client, auth, pieces_per_box=12)
+    out = add_stock(client, auth, product["id"], qty=2, unit_type="boxes",
+                    location="shop")
+    assert out["batch"]["qty_shop"] == 24  # 2 boxes x 12
+    assert out["product"]["qty_total"] == 24
+    assert out["product"]["stock_value"] == 240  # 24 x purchase 10
+    history = client.get("/api/stock/history").json()["items"]
+    assert history[0]["kind"] == "purchase" and history[0]["qty_delta"] == 24
+
+
+def test_sale_fefo_deduction(client, auth):
+    product = make_product(client, auth)
+    add_stock(client, auth, product["id"], batch="LATE", qty=50, expiry_days=200)
+    add_stock(client, auth, product["id"], batch="EARLY", qty=30, expiry_days=10)
+    buyer = make_buyer(client, auth)
+    r = make_invoice(client, auth, buyer["id"], product["id"], qty=40)
+    assert r.status_code == 200, r.text
+    inv = r.json()
+    assert inv["number"] == "INV-1001"
+    assert inv["total"] == 600 and inv["balance"] == 600
+    assert inv["status"] == "Pending"
+    assert inv["due_date"] == (TODAY + dt.timedelta(days=15)).isoformat()
+    batches = {b["batch_number"]: b for b in
+               client.get(f"/api/products/{product['id']}").json()["batches"]}
+    assert batches["EARLY"]["qty_total"] == 0   # earliest expiry sold first
+    assert batches["LATE"]["qty_total"] == 40
+    # Sequential numbering per business.
+    inv2 = make_invoice(client, auth, buyer["id"], product["id"], qty=1).json()
+    assert inv2["number"] == "INV-1002"
+
+
+def test_sale_box_conversion_and_rate(client, auth):
+    product = make_product(client, auth, pieces_per_box=12, selling=15)
+    add_stock(client, auth, product["id"], qty=100)
+    buyer = make_buyer(client, auth)
+    inv = make_invoice(client, auth, buyer["id"], product["id"], qty=2,
+                       unit_type="boxes").json()
+    assert inv["items"][0]["qty_pieces"] == 24
+    assert inv["total"] == 360  # 2 boxes x (15 x 12)
+    assert client.get(f"/api/products/{product['id']}").json()["qty_total"] == 76
+
+
+def test_expired_and_insufficient_stock_blocked(client, auth):
+    product = make_product(client, auth)
+    add_stock(client, auth, product["id"], batch="OLD", qty=50, expiry_days=-1)
+    buyer = make_buyer(client, auth)
+    r = make_invoice(client, auth, buyer["id"], product["id"], qty=10)
+    assert r.status_code == 422
+    assert r.json()["error"]["code"] == "expired_stock"
+    add_stock(client, auth, product["id"], batch="NEW", qty=5, expiry_days=90)
+    r = make_invoice(client, auth, buyer["id"], product["id"], qty=10)
+    assert r.status_code == 422  # only 5 non-expired
+    r = make_invoice(client, auth, buyer["id"], product["id"], qty=500)
+    assert r.status_code == 422
+    assert r.json()["error"]["code"] == "insufficient_stock"
+    # Nothing was deducted by the failed sales.
+    assert client.get(f"/api/products/{product['id']}").json()["qty_total"] == 55
+
+
+def test_transfer_and_adjustment_reason(client, auth):
+    product = make_product(client, auth)
+    out = add_stock(client, auth, product["id"], qty=100, location="godown")
+    batch_id = out["batch"]["id"]
+    r = client.post("/api/stock/transfer", headers=auth, json={
+        "product_id": product["id"], "qty": 30,
+        "from_location": "godown", "to_location": "shop"})
+    assert r.status_code == 200, r.text
+    p = r.json()["product"]
+    assert p["qty_godown"] == 70 and p["qty_shop"] == 30
+    # Adjustment without a reason is rejected.
+    r = client.post("/api/stock/adjust", headers=auth, json={
+        "batch_id": batch_id, "qty": 5, "location": "shop",
+        "kind": "damaged", "reason": ""})
+    assert r.status_code == 422
+    r = client.post("/api/stock/adjust", headers=auth, json={
+        "batch_id": batch_id, "qty": 5, "location": "shop",
+        "kind": "damaged", "reason": "Packet phata hua"})
+    assert r.status_code == 200
+    assert r.json()["batch"]["qty_shop"] == 25
+    kinds = [m["kind"] for m in client.get("/api/stock/history").json()["items"]]
+    assert "transfer_out" in kinds and "transfer_in" in kinds
+    assert "adjustment" in kinds
+
+
+def test_scheme_and_damage_claim(client, auth):
+    product = make_product(client, auth)
+    add_stock(client, auth, product["id"], qty=50)
+    r = client.post("/api/stock/scheme", headers=auth, json={
+        "product_id": product["id"], "qty": 12, "direction": "in",
+        "location": "godown", "note": "10+1 scheme free goods"})
+    assert r.status_code == 200, r.text
+    assert r.json()["product"]["qty_total"] == 62
+    r = client.post("/api/stock/scheme", headers=auth, json={
+        "product_id": product["id"], "qty": 12, "direction": "out",
+        "location": "shop", "note": "Buyer ko 10+1 free diya"})
+    assert r.status_code == 200
+    assert r.json()["product"]["qty_total"] == 50
+    assert len(client.get("/api/stock/schemes").json()["items"]) == 2
+    r = client.post("/api/claims", headers=auth, json={
+        "company": "Sample Co", "product_id": product["id"],
+        "batch_number": "B1", "qty": 5, "amount": 250})
+    assert r.status_code == 200
+    claim = r.json()
+    assert claim["status"] == "Pending"
+    r = client.patch(f"/api/claims/{claim['id']}", headers=auth,
+                     json={"status": "Approved"})
+    assert r.json()["status"] == "Approved"
+
+
+def test_buyer_outstanding_payment_partial_to_paid(client, auth):
+    product = make_product(client, auth)
+    add_stock(client, auth, product["id"], qty=100)
+    buyer = make_buyer(client, auth, terms=30)
+    inv = make_invoice(client, auth, buyer["id"], product["id"], qty=10,
+                       received=50).json()
+    assert inv["total"] == 150 and inv["received"] == 50
+    assert inv["status"] == "Partial"
+    b = client.get(f"/api/buyers/{buyer['id']}").json()
+    assert b["total_supplied"] == 150 and b["total_received"] == 50
+    assert b["outstanding"] == 100
+    # Overpayment blocked.
+    r = client.post("/api/payments", headers=auth,
+                    json={"invoice_id": inv["id"], "amount": 101})
+    assert r.status_code == 422
+    r = client.post("/api/payments", headers=auth,
+                    json={"invoice_id": inv["id"], "amount": 100, "method": "UPI"})
+    assert r.status_code == 200, r.text
+    assert r.json()["invoice"]["status"] == "Paid"
+    assert r.json()["invoice"]["balance"] == 0
+    history = client.get(f"/api/buyers/{buyer['id']}/history").json()
+    assert history["buyer"]["outstanding"] == 0
+    assert len(history["payments"]) == 2
+    # Reminders stop once paid.
+    assert client.get("/api/reminders").json()["total"] == 0
+
+
+def test_reminder_schedule_whatsapp_and_mark_sent(client, auth):
+    product = make_product(client, auth)
+    add_stock(client, auth, product["id"], qty=100)
+    buyer = make_buyer(client, auth, terms=15, mobile="9876543210")
+    inv = make_invoice(client, auth, buyer["id"], product["id"], qty=10).json()
+    schedule = client.get("/api/reminders").json()["items"]
+    assert [s["kind"] for s in schedule] == ["due-7", "due-1", "due", "overdue"]
+    due = TODAY + dt.timedelta(days=15)
+    assert schedule[0]["remind_on"] == (due - dt.timedelta(days=7)).isoformat()
+    assert schedule[3]["remind_on"] == (due + dt.timedelta(days=1)).isoformat()
+    url = schedule[0]["whatsapp_url"]
+    assert url.startswith("https://wa.me/919876543210?text=")
+    assert "INV-1001" in schedule[0]["message"]
+    r = client.post(f"/api/reminders/{inv['id']}/sent", headers=auth,
+                    json={"kind": "due-7"})
+    assert r.status_code == 200
+    history = client.get("/api/reminders/history").json()["items"]
+    assert len(history) == 1 and history[0]["kind"] == "due-7"
+    again = client.get("/api/reminders").json()["items"]
+    assert again[0]["last_sent_at"] is not None
+
+
+def test_expiry_alerts_grouped_and_settings(client, auth):
+    product = make_product(client, auth)
+    add_stock(client, auth, product["id"], batch="E1", qty=10, expiry_days=5)
+    add_stock(client, auth, product["id"], batch="E2", qty=10, expiry_days=20)
+    add_stock(client, auth, product["id"], batch="E3", qty=10, expiry_days=80)
+    add_stock(client, auth, product["id"], batch="E0", qty=10, expiry_days=-2)
+    alerts = client.get("/api/expiry/alerts").json()
+    assert alerts["thresholds"] == [90, 30, 7, 1]
+    assert alerts["expired_count"] == 1
+    counts = {g["days"]: g["count"] for g in alerts["groups"]}
+    assert counts == {1: 0, 7: 1, 30: 1, 90: 1}
+    # Configurable thresholds via settings (Admin).
+    me = client.get("/api/me").json()["business"]
+    r = client.patch("/api/settings", headers=auth, json={
+        "name": me["name"], "expiry_alert_days": [60, 10]})
+    assert r.status_code == 200, r.text
+    alerts = client.get("/api/expiry/alerts").json()
+    assert alerts["thresholds"] == [60, 10]
+    assert {g["days"]: g["count"] for g in alerts["groups"]} == {10: 1, 60: 1}
+
+
+def _add_member(client, auth, email, role):
+    r = client.post("/api/team", headers=auth, json={
+        "name": role + " User", "email": email,
+        "password": "password123", "role": role})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_roles_permissions_enforced(client, auth):
+    product = make_product(client, auth)
+    add_stock(client, auth, product["id"], qty=100)
+    buyer = make_buyer(client, auth)
+    inv = make_invoice(client, auth, buyer["id"], product["id"], qty=10).json()
+    _add_member(client, auth, "staff1@example.com", "Staff")
+    _add_member(client, auth, "accounts1@example.com", "Accounts")
+    _add_member(client, auth, "manager1@example.com", "Manager")
+
+    staff = login_as(client, "staff1@example.com")
+    # Staff: entries/delivery allowed...
+    r = client.post("/api/stock/add", headers=staff, json={
+        "product_id": product["id"], "batch_number": "STAFF-B", "qty": 10,
+        "expiry_date": (TODAY + dt.timedelta(days=90)).isoformat()})
+    assert r.status_code == 200
+    assert make_invoice(client, staff, buyer["id"], product["id"], qty=1).status_code == 200
+    # ...but no delete/archive, no reports/export, no payments, no team/settings.
+    assert client.post(f"/api/products/{product['id']}/archive",
+                       headers=staff, json={}).status_code == 403
+    assert client.get("/api/reports/summary").status_code == 403
+    assert client.get("/api/reports/export/sales.csv").status_code == 403
+    assert client.post("/api/payments", headers=staff,
+                       json={"invoice_id": inv["id"], "amount": 10}).status_code == 403
+    assert client.get("/api/team").status_code == 403
+    assert client.patch("/api/settings", headers=staff,
+                        json={"name": "Hacked"}).status_code == 403
+    assert client.post("/api/products", headers=staff,
+                       json={"name": "X", "sku": "STAFF-X"}).status_code == 403
+
+    accounts = login_as(client, "accounts1@example.com")
+    # Accounts: payments + reports allowed, product/stock writes denied.
+    r = client.post("/api/payments", headers=accounts,
+                    json={"invoice_id": inv["id"], "amount": 50})
+    assert r.status_code == 200
+    assert client.get("/api/reports/summary").status_code == 200
+    assert client.post("/api/products", headers=accounts,
+                       json={"name": "X", "sku": "ACC-X"}).status_code == 403
+    assert client.post("/api/stock/add", headers=accounts, json={
+        "product_id": product["id"], "batch_number": "ACC-B", "qty": 1}).status_code == 403
+
+    manager = login_as(client, "manager1@example.com")
+    # Manager: most things, but not team/settings.
+    assert client.post("/api/products", headers=manager,
+                       json={"name": "Mgr Product", "sku": "MGR-1"}).status_code == 200
+    assert client.get("/api/reports/summary").status_code == 200
+    assert client.get("/api/team").status_code == 403
+    assert client.patch("/api/settings", headers=manager,
+                        json={"name": "Hacked"}).status_code == 403
+    assert client.get("/api/audit").status_code == 200
+
+
+def test_dashboard_numbers(client, auth):
+    product = make_product(client, auth, threshold=200)
+    add_stock(client, auth, product["id"], batch="D1", qty=100, expiry_days=10)
+    add_stock(client, auth, product["id"], batch="D0", qty=20, expiry_days=-3)
+    buyer = make_buyer(client, auth, terms=15)
+    inv = make_invoice(client, auth, buyer["id"], product["id"], qty=10,
+                       received=50).json()
+    # Backdated overdue invoice via explicit dates.
+    make_invoice(client, auth, buyer["id"], product["id"], qty=10,
+                 invoice_date=(TODAY - dt.timedelta(days=40)).isoformat(),
+                 due_date=(TODAY - dt.timedelta(days=25)).isoformat())
+    d = client.get("/api/dashboard").json()
+    assert d["total_products"] == 1
+    assert d["total_stock_units"] == 100  # 120 - 20 sold
+    assert d["stock_value"] == 1000
+    assert d["expiry_soon_count"] == 1 and d["expired_count"] == 1
+    assert d["pending_payments_count"] == 2
+    assert d["pending_payments_total"] == 100 + 150
+    assert d["today_collection"] == 50
+    assert d["overdue_count"] == 1 and d["overdue_total"] == 150
+    assert d["due_soon_count"] == 0  # first invoice due in 15 days
+    assert d["low_stock_count"] == 1
+    assert d["recent_transactions"]
+
+
+def test_reports_and_csv_exports(client, auth):
+    product = make_product(client, auth, purchase=10, selling=15)
+    add_stock(client, auth, product["id"], qty=100)
+    buyer = make_buyer(client, auth)
+    make_invoice(client, auth, buyer["id"], product["id"], qty=10, received=150)
+    report = client.get("/api/reports/summary?period=monthly").json()
+    assert report["sales_total"] == 150
+    assert report["profit"] == 50  # (15-10) x 10
+    assert report["product_wise"][0]["qty_pieces"] == 10
+    assert report["buyer_wise"][0]["sales"] == 150
+    assert report["sales_daily"] and report["sales_weekly"] and report["sales_monthly"]
+    assert report["stock_in"] == 100 and report["stock_out"] == 10
+    for kind, needle in [("products", "SKU-1"), ("buyers", "Ramesh"),
+                         ("sales", "INV-1001"), ("expiry", "B1")]:
+        r = client.get(f"/api/reports/export/{kind}.csv")
+        assert r.status_code == 200, kind
+        assert "text/csv" in r.headers["content-type"]
+        assert needle in r.text
+
+
+def test_print_invoice_and_audit_log(client, auth):
+    product = make_product(client, auth)
+    add_stock(client, auth, product["id"], qty=50)
+    buyer = make_buyer(client, auth)
+    inv = make_invoice(client, auth, buyer["id"], product["id"], qty=5,
+                       received=25).json()
+    r = client.get(f"/api/invoices/{inv['id']}/print")
+    assert r.status_code == 200
+    assert "INV-1001" in r.text and "Ramesh" in r.text
+    actions = [a["action"] for a in client.get("/api/audit").json()["items"]]
+    for expected in ("product_create", "stock_add", "buyer_create", "invoice_create"):
+        assert expected in actions
+
+
+def test_security_headers_and_size_limit(client, auth):
+    r = client.get("/api/health")
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["x-frame-options"] == "DENY"
+    big = client.post("/api/products", headers=auth,
+                      json={"name": "x" * 300_000, "sku": "BIG"})
+    assert big.status_code == 413
