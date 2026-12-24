@@ -9,7 +9,7 @@
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);
 font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.5}
 ::selection{background:var(--amber);color:#1a1405}
-main{max-width:1120px;margin:0 auto;padding:20px 16px 72px}
+main{max-width:1280px;margin:0 auto;padding:20px 16px 72px}
 .brand{color:var(--amber);font-size:clamp(30px,6vw,46px);letter-spacing:-.03em;margin:6px 0 0;font-weight:800}
 .tag{color:var(--muted);margin:2px 0 16px}
 h2{font-size:21px;letter-spacing:-.02em;margin:26px 0 10px}h3{font-size:16px;margin:18px 0 8px}
@@ -42,12 +42,45 @@ a.btn{display:inline-block;background:var(--green);color:#07130c;border-radius:9
 padding:6px 14px;font-weight:700;text-decoration:none;font-size:13px}
 .item-row{display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:10px;align-items:end}
 @media(max-width:700px){.item-row{grid-template-columns:1fr 1fr}nav button{flex:1 1 30%}}
+
+/* dashboard */
+.dash-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.demo-tag{background:var(--amber);color:#1a1405;font-weight:800;border-radius:999px;padding:3px 12px;font-size:13px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:14px 0}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.kpi b{display:block;font-size:28px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.kpi span{color:var(--muted);font-size:13px}.kpi .sub{color:var(--amber);font-size:13px;font-weight:650}
+.dash-grid{display:grid;grid-template-columns:2fr 1fr;gap:12px}
+.dash-grid2{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin:0}
+.card h3{margin:0 0 4px}.card .hint{color:var(--muted);font-size:13px;margin:0 0 10px}
+canvas.chart{width:100%;height:220px;display:block}
+canvas.donut{width:100%;height:200px;display:block}
+.legend{display:flex;gap:16px;font-size:13px;color:var(--muted);flex-wrap:wrap}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.rows{list-style:none;margin:0;padding:0}.rows li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.rows li:last-child{border-bottom:0}.rows .r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bar-row{display:grid;grid-template-columns:110px 1fr 84px;gap:10px;align-items:center;padding:7px 0;font-size:14px}
+.bar-track{background:var(--raised);border-radius:999px;height:12px;overflow:hidden}
+.bar-fill{background:var(--amber);height:100%;border-radius:999px}
+.bar-fill.lime{background:#bfff00}
+.alert-bad{color:var(--red);font-weight:700}.alert-warn{color:var(--amber);font-weight:700}
+@media(max-width:900px){.dash-grid,.dash-grid2{grid-template-columns:1fr}main{max-width:1120px}}
 @media print{nav,#auth,button{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head><body><main>
 <h1 class="brand">StockSaathi</h1>
 <p class="tag">Godown + shop stock, batch expiry alerts, delivery invoice, buyer payment aur WhatsApp reminder — ek hi jagah.</p>
 
+
+<section id="demoDash" aria-label="Demo dashboard">
+<div class="dash-head"><h2 style="margin:8px 0">Dashboard preview</h2>
+<span class="demo-tag">Demo data — sample, asli data login ke baad</span></div>
+<p class="muted">Bina login ke dekho software kaisa dikhta hai. Neeche sample numbers hain, kisi asli business ka data nahi.</p>
+<div id="demoBody"></div>
+<p style="margin:16px 0"><button onclick="document.getElementById('auth').scrollIntoView({behavior:'smooth'})">Log in</button>
+<button class="ghost" onclick="document.getElementById('auth').scrollIntoView({behavior:'smooth'});if(!registering)document.getElementById('authToggle').click()">Register — free shuru karein</button></p>
+</section>
 <section id="auth" class="panel">
 <h2 id="authTitle" style="margin-top:0">Log in</h2><p class="err" id="authErr"></p>
 <div id="regFields" class="hidden">
@@ -79,7 +112,8 @@ padding:6px 14px;font-weight:700;text-decoration:none;font-size:13px}
 <p class="err" id="appErr"></p><p class="ok" id="appOk"></p>
 
 <section id="view-dash">
-<div class="stats" id="stats"></div>
+<div class="dash-head"><h2 style="margin:8px 0">Dashboard</h2><span class="muted" id="dashDate"></span></div>
+<div id="dashBody"></div>
 <h2>Low stock — order karna hai</h2><div class="panel scroll" id="dashLow"></div>
 <h2>Recent stock transactions</h2><div class="panel scroll" id="dashRecent"></div>
 </section>
@@ -275,7 +309,7 @@ function badge(status){const cls=status==="Paid"?"b-good":status==="Overdue"?"b-
 document.querySelectorAll("[data-eye]").forEach(b=>b.onclick=()=>{const i=$(b.dataset.eye);
   i.type=i.type==="password"?"text":"password";b.textContent=i.type==="password"?"Dekhein":"Chhupayein";i.focus();});
 document.addEventListener("focusin",e=>{if(e.target.matches&&e.target.matches('input[type="number"]'))e.target.select();});
-function sessionExpired(){me=null;csrf="";$("app").classList.add("hidden");$("auth").classList.remove("hidden");
+function sessionExpired(){me=null;csrf="";$("app").classList.add("hidden");$("demoDash").classList.remove("hidden");$("auth").classList.remove("hidden");
   $("authErr").textContent="Session khatm ho gaya — dobara log in karein.";}
 // ----- auth -----
 $("authToggle").onclick=()=>{registering=!registering;
@@ -295,7 +329,7 @@ $("logout").onclick=async()=>{try{await api("/api/auth/logout",{method:"POST",bo
   location.reload();};
 async function enter(){
   me=await api("/api/me");csrf=me.csrf_token||csrf;
-  $("auth").classList.add("hidden");$("app").classList.remove("hidden");
+  $("auth").classList.add("hidden");$("demoDash").classList.add("hidden");$("app").classList.remove("hidden");
   $("who").textContent=`${me.business.name} · ${me.name} (${me.role})`;
   fillSettings();await refreshLookups();await loadDash();
 }
@@ -326,17 +360,112 @@ async function refreshLookups(){
   $("adjBatch").innerHTML=batches.map(b=>`<option value="${b.id}">${esc(b.product_name)} · batch ${esc(b.batch_number)} · exp ${esc(b.expiry_date||"-")} · godown ${b.qty_godown}/shop ${b.qty_shop}</option>`).join("");
 }
 
+
+// ----- dashboard charts (canvas, no CDN) -----
+const DEMO={today_sales:"48250",today_collection:"31900",pending_payments_total:"186400",
+ pending_payments_count:14,stock_value:"1248920",total_products:248,total_stock_units:48920,
+ expiry_soon_count:9,expired_count:2,overdue_count:3,overdue_total:"42500",low_stock_count:11,
+ godown_units:38200,shop_units:10720,
+ sales_7d:[["Mon",32100,21400],["Tue",38400,26900],["Wed",29800,18200],["Thu",44100,33700],
+  ["Fri",51200,40100],["Sat",46800,35400],["Sun",48250,31900]].map(a=>({label:a[0],sales:String(a[1]),collection:String(a[2])})),
+ company_stock:[{company:"Nestlé",units:18400,value:"512000"},{company:"HUL",units:11200,value:"318000"},
+  {company:"Amul",units:8600,value:"196000"},{company:"Britannia",units:5900,value:"121000"},
+  {company:"Parle",units:4820,value:"101920"}],
+ top_products:[{name:"Maggi 70g",qty_pieces:1240,sales:"18600"},{name:"KitKat 40g",qty_pieces:860,sales:"21500"},
+  {name:"Nescafé 90g",qty_pieces:210,sales:"29400"},{name:"Amul Butter 100g",qty_pieces:640,sales:"38400"}],
+ top_buyers:[{name:"Sharma General Store",shop_name:"Jaipur",outstanding:"48200"},
+  {name:"Gupta Kirana",shop_name:"Malviya Nagar",outstanding:"36100"},
+  {name:"City Mart",shop_name:"Vaishali",outstanding:"29800"}],
+ expiry_alerts:[{product_name:"Maggi 70g",batch_number:"B-241",expiry_date:"",days_to_expiry:6,qty_total:420},
+  {product_name:"Nescafé 90g",batch_number:"B-118",expiry_date:"",days_to_expiry:18,qty_total:96},
+  {product_name:"Amul Butter",batch_number:"B-077",expiry_date:"",days_to_expiry:-3,qty_total:54}],
+ overdue_invoices:[{number:"INV-1042",buyer_name:"Sharma General Store",due_date:"",balance:"18200"},
+  {number:"INV-1038",buyer_name:"Gupta Kirana",due_date:"",balance:"12400"}],
+ recent_transactions:[{created_at:"",product_name:"Maggi 70g",kind:"sale",location:"shop",qty_delta:-240,ref:"INV-1048"},
+  {created_at:"",product_name:"KitKat 40g",kind:"purchase",location:"godown",qty_delta:1200,ref:""},
+  {created_at:"",product_name:"Amul Butter",kind:"transfer_out",location:"godown",qty_delta:-300,ref:""}]};
+function dashHTML(d){
+ const maxCo=Math.max(1,...(d.company_stock||[]).map(c=>Number(c.value)));
+ const kpi=(v,l,sub)=>`<div class="kpi"><b>${esc(v)}</b><span>${esc(l)}</span>${sub?`<div class="sub">${esc(sub)}</div>`:""}</div>`;
+ const rows=(arr,fn)=>arr&&arr.length?`<ul class="rows">${arr.map(fn).join("")}</ul>`:'<p class="muted">Abhi kuch nahi hai.</p>';
+ return `<div class="kpis">
+  ${kpi(inr(d.today_sales||0),"Aaj ki bikri",num(d.total_products)+" products")}
+  ${kpi(inr(d.today_collection),"Aaj collection","")}
+  ${kpi(inr(d.pending_payments_total),"Kul udhaar",num(d.pending_payments_count)+" invoices pending")}
+  ${kpi(inr(d.stock_value),"Stock ki keemat",num(d.total_stock_units)+" pieces")}
+ </div>
+ <div class="dash-grid">
+  <div class="card"><h3>Sales trend — pichhle 7 din</h3><p class="hint">Bikri aur collection, roz ka</p>
+   <canvas class="chart trend"></canvas>
+   <div class="legend"><span><span class="dot" style="background:var(--amber)"></span>Bikri</span>
+   <span><span class="dot" style="background:#bfff00"></span>Collection</span></div></div>
+  <div class="card"><h3>Stock kahan hai</h3><p class="hint">Godown vs dukaan</p>
+   <canvas class="donut"></canvas>
+   <div class="legend"><span><span class="dot" style="background:var(--amber)"></span>Godown ${num(d.godown_units)}</span>
+   <span><span class="dot" style="background:#bfff00"></span>Dukaan ${num(d.shop_units)}</span></div></div>
+ </div>
+ <div class="dash-grid2" style="margin-top:12px">
+  <div class="card"><h3>Company-wise stock</h3><p class="hint">Keemat ke hisaab se</p>
+   ${(d.company_stock||[]).map((c,i)=>`<div class="bar-row"><span>${esc(c.company)}</span>
+     <span class="bar-track"><span class="bar-fill${i%2?" lime":""}" style="display:block;width:${Math.round(Number(c.value)/maxCo*100)}%"></span></span>
+     <span class="r">${inr(c.value)}</span></div>`).join("")||'<p class="muted">Abhi stock nahi hai.</p>'}</div>
+  <div class="card"><h3>Alerts</h3><p class="hint">Expiry ${num(d.expiry_soon_count)} batch · Expired ${num(d.expired_count)} · Low stock ${num(d.low_stock_count)}</p>
+   ${rows(d.expiry_alerts,a=>`<li><span>${esc(a.product_name)}<br><span class="muted">Batch ${esc(a.batch_number)} · ${num(a.qty_total)} pcs</span></span>
+     <span class="r ${a.days_to_expiry<0?"alert-bad":"alert-warn"}">${a.days_to_expiry<0?"Expired":a.days_to_expiry+" din"}</span></li>`)}
+   <h3 style="margin-top:14px">Overdue payment</h3>
+   ${rows(d.overdue_invoices,o=>`<li><span>${esc(o.buyer_name)}<br><span class="muted">${esc(o.number)}${o.due_date?" · due "+esc(o.due_date):""}</span></span>
+     <span class="r alert-bad">${inr(o.balance)}</span></li>`)}</div>
+  <div class="card"><h3>Recent activity</h3><p class="hint">Aakhri stock movement</p>
+   ${rows((d.recent_transactions||[]).slice(0,7),m=>`<li><span>${esc(m.product_name)}<br>
+     <span class="muted">${esc(m.kind)} · ${esc(m.location)}${m.ref?" · "+esc(m.ref):""}</span></span>
+     <span class="r">${m.qty_delta>0?"+":""}${num(m.qty_delta)}</span></li>`)}
+   <h3 style="margin-top:14px">Top products</h3>
+   ${rows(d.top_products,t=>`<li><span>${esc(t.name)}<br><span class="muted">${num(t.qty_pieces)} pcs bika</span></span>
+     <span class="r">${inr(t.sales)}</span></li>`)}
+   <h3 style="margin-top:14px">Sabse zyada udhaar</h3>
+   ${rows(d.top_buyers,t=>`<li><span>${esc(t.name)}<br><span class="muted">${esc(t.shop_name||"")}</span></span>
+     <span class="r">${inr(t.outstanding)}</span></li>`)}</div>
+ </div>`;
+}
+function drawTrend(cv,data){
+ if(!cv||!data||!data.length)return;
+ const dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
+ cv.width=W*dpr;cv.height=H*dpr;const x=cv.getContext("2d");x.scale(dpr,dpr);
+ const pad={l:8,r:8,t:14,b:26},iw=W-pad.l-pad.r,ih=H-pad.t-pad.b;
+ const max=Math.max(1,...data.flatMap(d=>[Number(d.sales),Number(d.collection)]))*1.15;
+ x.strokeStyle="rgba(255,255,255,.12)";x.lineWidth=1;
+ for(let i=0;i<=3;i++){const y=pad.t+ih*i/3;x.beginPath();x.moveTo(pad.l,y);x.lineTo(W-pad.r,y);x.stroke();}
+ const line=(key,color)=>{x.strokeStyle=color;x.lineWidth=2.5;x.beginPath();
+   data.forEach((d,i)=>{const px=pad.l+iw*(data.length===1?.5:i/(data.length-1));
+     const py=pad.t+ih-(Number(d[key])/max)*ih;i?x.lineTo(px,py):x.moveTo(px,py);});x.stroke();
+   x.fillStyle=color;data.forEach((d,i)=>{const px=pad.l+iw*(data.length===1?.5:i/(data.length-1));
+     const py=pad.t+ih-(Number(d[key])/max)*ih;x.beginPath();x.arc(px,py,3.5,0,7);x.fill();});};
+ line("sales","#e8b33d");line("collection","#bfff00");
+ x.fillStyle="#9aa0aa";x.font="12px system-ui";x.textAlign="center";
+ data.forEach((d,i)=>x.fillText(d.label,pad.l+iw*(data.length===1?.5:i/(data.length-1)),H-8));
+}
+function drawDonut(cv,g,sh){
+ if(!cv)return;const dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
+ cv.width=W*dpr;cv.height=H*dpr;const x=cv.getContext("2d");x.scale(dpr,dpr);
+ const total=Math.max(1,g+sh),cx=W/2,cy=H/2,r=Math.min(W,H)/2-18;
+ const arc=(from,frac,color)=>{x.strokeStyle=color;x.lineWidth=26;x.beginPath();
+   x.arc(cx,cy,r,from,from+frac*Math.PI*2);x.stroke();};
+ arc(-Math.PI/2,g/total,"#e8b33d");arc(-Math.PI/2+g/total*Math.PI*2,sh/total,"#bfff00");
+ x.fillStyle="#f2f2f2";x.font="700 24px system-ui";x.textAlign="center";
+ x.fillText(num(g+sh),cx,cy+2);x.fillStyle="#9aa0aa";x.font="12px system-ui";
+ x.fillText("pieces kul",cx,cy+22);
+}
+function renderDash(el,d){el.innerHTML=dashHTML(d);
+ requestAnimationFrame(()=>{drawTrend(el.querySelector(".trend"),d.sales_7d);
+   drawDonut(el.querySelector(".donut"),Number(d.godown_units||0),Number(d.shop_units||0));});}
+renderDash($("demoBody"),DEMO);
+window.addEventListener("resize",()=>{if(!$("demoDash").classList.contains("hidden"))renderDash($("demoBody"),DEMO);});
+
 // ----- dashboard -----
 async function loadDash(){
   const d=await api("/api/dashboard");
-  const cards=[["Total products",num(d.total_products)],["Total stock (pieces)",num(d.total_stock_units)],
-    ["Stock value",inr(d.stock_value)],["Expiry soon (30 din)",num(d.expiry_soon_count)+" batch"],
-    ["Expired",num(d.expired_count)+" batch"],["Pending payment",inr(d.pending_payments_total)],
-    ["Pending invoices",num(d.pending_payments_count)],["Aaj collection",inr(d.today_collection)],
-    ["Due soon (7 din)",num(d.due_soon_count)+" · "+inr(d.due_soon_total)],
-    ["Overdue",num(d.overdue_count)+" · "+inr(d.overdue_total)],
-    ["Low stock products",num(d.low_stock_count)]];
-  $("stats").innerHTML=cards.map(c=>`<div class="stat"><b>${esc(c[1])}</b><span>${esc(c[0])}</span></div>`).join("");
+  $("dashDate").textContent=new Date().toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+  renderDash($("dashBody"),d);
   $("dashLow").innerHTML=table([["Product"],["SKU"],["Stock",1],["Threshold",1]],
     d.low_stock.map(p=>`<tr><td>${esc(p.name)}</td><td>${esc(p.sku)}</td>
       <td class="num"><span class="badge b-warn">${num(p.qty_total)}</span></td>
@@ -653,7 +782,7 @@ const loaders={dash:loadDash,products:loadProducts,stock:loadStock,buyers:loadBu
   team:loadTeam,settings:async()=>fillSettings(),audit:loadAudit};
 // Restore session on reload.
 api("/api/me").then(async m=>{me=m;csrf=m.csrf_token;
-  $("auth").classList.add("hidden");$("app").classList.remove("hidden");
+  $("auth").classList.add("hidden");$("demoDash").classList.add("hidden");$("app").classList.remove("hidden");
   $("who").textContent=`${me.business.name} · ${me.name} (${me.role})`;
   fillSettings();await refreshLookups();await loadDash();}).catch(()=>{});
 </script></body></html>
