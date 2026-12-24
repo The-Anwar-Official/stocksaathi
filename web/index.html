@@ -69,8 +69,34 @@ canvas.donut{width:100%;max-width:100%;height:200px;display:block}
 @media(max-width:560px){main{padding:16px 12px 56px}.card,.kpi,.panel{padding:13px}.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.bar-row{grid-template-columns:minmax(56px,84px) minmax(24px,1fr) auto;gap:8px;font-size:13px}canvas.chart{height:190px}canvas.donut{height:180px}.legend{gap:8px 12px}}
 @media(max-width:340px){.kpis{grid-template-columns:minmax(0,1fr)}}
 @media print{nav,#auth,button{display:none}}
+/* top header */
+.topbar{position:sticky;top:0;z-index:50;background:var(--bg);border-bottom:1px solid var(--line)}
+.topbar-in{max-width:1280px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.hdr-brand{color:var(--amber);font-weight:800;font-size:20px;letter-spacing:-.02em;margin-right:auto;white-space:nowrap}
+.hdr-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.lang-switch{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.lang-switch button{background:transparent;color:var(--muted);border:0;border-radius:0;padding:7px 12px;font-size:13px;font-weight:600}
+.lang-switch button.lang-on{background:var(--amber);color:#1a1405}
+.hdr-who{color:var(--muted);font-size:13px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:560px){.topbar-in{padding:8px 12px;gap:8px}.hdr-brand{font-size:18px;width:100%;margin-right:0}
+ .hdr-right{width:100%}.lang-switch button{padding:7px 10px}.hdr-right>button{padding:8px 13px}}
+@media print{.topbar{display:none}}
+
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
-</style></head><body><main>
+</style></head><body>
+<header class="topbar"><div class="topbar-in">
+<span class="hdr-brand">StockSaathi</span>
+<div class="hdr-right">
+<div class="lang-switch" role="group" aria-label="Language / भाषा / Bhasha">
+<button type="button" data-lang="en" aria-pressed="true">English</button>
+<button type="button" data-lang="hi" aria-pressed="false">हिन्दी</button>
+<button type="button" data-lang="roman" aria-pressed="false">Roman</button>
+</div>
+<span id="hdrAuth"><button type="button" class="ghost" id="hdrLogin">Log in</button>
+<button type="button" id="hdrRegister">Register</button></span>
+<span id="hdrUser" class="hidden"><span class="hdr-who" id="hdrWho"></span>
+<button type="button" class="ghost" id="hdrLogout">Log out</button></span>
+</div></div></header><main>
 <h1 class="brand">StockSaathi</h1>
 <p class="tag">Godown + shop stock, batch expiry alerts, delivery invoice, buyer payment aur WhatsApp reminder — ek hi jagah.</p>
 
@@ -317,7 +343,7 @@ function badge(status){const cls=status==="Paid"?"b-good":status==="Overdue"?"b-
 document.querySelectorAll("[data-eye]").forEach(b=>b.onclick=()=>{const i=$(b.dataset.eye);
   i.type=i.type==="password"?"text":"password";b.textContent=i.type==="password"?"Dekhein":"Chhupayein";i.focus();});
 document.addEventListener("focusin",e=>{if(e.target.matches&&e.target.matches('input[type="number"]'))e.target.select();});
-function sessionExpired(){me=null;csrf="";$("app").classList.add("hidden");$("demoDash").classList.remove("hidden");$("auth").classList.remove("hidden");
+function sessionExpired(){me=null;csrf="";if(typeof updateHeaderAuth==="function")updateHeaderAuth();$("app").classList.add("hidden");$("demoDash").classList.remove("hidden");$("auth").classList.remove("hidden");
   $("authErr").textContent="Session khatm ho gaya — dobara log in karein.";}
 // ----- auth -----
 $("authToggle").onclick=()=>{registering=!registering;
@@ -339,6 +365,7 @@ async function enter(){
   me=await api("/api/me");csrf=me.csrf_token||csrf;
   $("auth").classList.add("hidden");$("demoDash").classList.add("hidden");$("app").classList.remove("hidden");
   $("who").textContent=`${me.business.name} · ${me.name} (${me.role})`;
+  if(typeof updateHeaderAuth==="function")updateHeaderAuth();
   fillSettings();await refreshLookups();await loadDash();
 }
 function fillSettings(){const b=me.business;
@@ -452,7 +479,7 @@ function drawTrend(cv,data){
      const py=pad.t+ih-(Number(d[key])/max)*ih;x.beginPath();x.arc(px,py,3.5,0,7);x.fill();});};
  line("sales","#e8b33d");line("collection","#bfff00");
  x.fillStyle="#9aa0aa";x.font="12px system-ui";x.textAlign="center";
- data.forEach((d,i)=>x.fillText(d.label,pad.l+iw*(data.length===1?.5:i/(data.length-1)),H-8));
+ data.forEach((d,i)=>x.fillText((typeof trPhrase==="function"&&trPhrase(d.label))||d.label,pad.l+iw*(data.length===1?.5:i/(data.length-1)),H-8));
 }
 function drawDonut(cv,g,sh){
  if(!cv)return;const dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
@@ -463,7 +490,7 @@ function drawDonut(cv,g,sh){
  arc(-Math.PI/2,g/total,"#e8b33d");arc(-Math.PI/2+g/total*Math.PI*2,sh/total,"#bfff00");
  x.fillStyle="#f2f2f2";x.font=`700 ${Math.max(16,Math.min(24,W/12))}px system-ui`;x.textAlign="center";
  x.fillText(inrShort(g+sh).replace("₹",""),cx,cy+2);x.fillStyle="#9aa0aa";x.font="12px system-ui";
- x.fillText("pieces kul",cx,cy+22);
+ x.fillText((typeof trPhrase==="function"&&trPhrase("pieces kul"))||"pieces kul",cx,cy+22);
 }
 function renderDash(el,d){el.innerHTML=dashHTML(d);
  requestAnimationFrame(()=>{drawTrend(el.querySelector(".trend"),d.sales_7d);
@@ -792,9 +819,424 @@ async function loadAudit(){
 const loaders={dash:loadDash,products:loadProducts,stock:loadStock,buyers:loadBuyers,
   sales:loadSales,payments:loadPayments,expiry:loadExpiry,reports:loadReports,
   team:loadTeam,settings:async()=>fillSettings(),audit:loadAudit};
+// ----- i18n: English | हिन्दी | Roman (Hinglish) -----
+// Dictionary: source text -> [English, Hindi (Devanagari), Roman/Hinglish]
+const I18N={
+"StockSaathi — stock, expiry, delivery aur payment":["StockSaathi — stock, expiry, delivery and payments","StockSaathi — स्टॉक, एक्सपायरी, डिलीवरी और पेमेंट","StockSaathi — stock, expiry, delivery aur payment"],
+"Godown + shop stock, batch expiry alerts, delivery invoice, buyer payment aur WhatsApp reminder — ek hi jagah.":["Godown + shop stock, batch expiry alerts, delivery invoices, buyer payments and WhatsApp reminders — all in one place.","गोदाम + दुकान का स्टॉक, बैच एक्सपायरी अलर्ट, डिलीवरी इनवॉइस, खरीदार पेमेंट और WhatsApp रिमाइंडर — सब एक ही जगह।","Godown + dukaan ka stock, batch expiry alert, delivery invoice, buyer payment aur WhatsApp reminder — sab ek hi jagah."],
+"Dashboard preview":["Dashboard preview","डैशबोर्ड झलक","Dashboard ki jhalak"],
+"Demo data — sample, asli data login ke baad":["Demo data — sample only, real data after login","डेमो डेटा — सिर्फ़ नमूना, असली डेटा लॉगिन के बाद","Demo data — sirf sample, asli data login ke baad"],
+"Bina login ke dekho software kaisa dikhta hai. Neeche sample numbers hain, kisi asli business ka data nahi.":["See how the software looks without logging in. The numbers below are samples, not any real business's data.","बिना लॉगिन किए देखें सॉफ़्टवेयर कैसा दिखता है। नीचे के नंबर नमूना हैं, किसी असली बिज़नेस का डेटा नहीं।","Bina login ke dekho software kaisa dikhta hai. Neeche sample numbers hain, kisi asli business ka data nahi."],
+"Log in":["Log in","लॉग इन","Log in"],
+"Register":["Register","रजिस्टर","Register"],
+"Register — free shuru karein":["Register — start free","रजिस्टर — मुफ़्त शुरू करें","Register — free shuru karo"],
+"Register — naya business":["Register — new business","रजिस्टर — नया बिज़नेस","Register — naya business"],
+"Register karein":["Register","रजिस्टर करें","Register karo"],
+"Pehle se account hai? Log in":["Already have an account? Log in","पहले से खाता है? लॉग इन करें","Pehle se account hai? Log in karo"],
+"New here? Register":["New here? Register","नए हैं? रजिस्टर करें","Naye ho? Register karo"],
+"Log out":["Log out","लॉग आउट","Log out"],
+"Business / firm name":["Business / firm name","बिज़नेस / फ़र्म का नाम","Business / firm ka naam"],
+"Your name":["Your name","आपका नाम","Aapka naam"],
+"Phone":["Phone","फ़ोन","Phone"],
+"Email":["Email","ईमेल","Email"],
+"Password":["Password","पासवर्ड","Password"],
+"Password dobara likhein (confirm) *":["Type password again (confirm) *","पासवर्ड दोबारा लिखें (कन्फ़र्म) *","Password dobara likho (confirm) *"],
+"Dekhein":["Show","दिखाएँ","Dekho"],
+"Chhupayein":["Hide","छिपाएँ","Chhupao"],
+"Password dikhayein/chhupayein":["Show/hide password","पासवर्ड दिखाएँ/छिपाएँ","Password dekho/chhupao"],
+"Dono password ek jaise nahi hain — dobara check karein":["Both passwords do not match — please check again","दोनों पासवर्ड एक जैसे नहीं हैं — दोबारा जाँचें","Dono password ek jaise nahi hain — dobara check karo"],
+"Session khatm ho gaya — dobara log in karein.":["Session ended — please log in again.","सेशन खत्म हो गया — दोबारा लॉग इन करें।","Session khatm ho gaya — dobara log in karo."],
+"Dashboard":["Dashboard","डैशबोर्ड","Dashboard"],
+"Products & Batches":["Products & Batches","प्रोडक्ट और बैच","Products aur Batches"],
+"Stock":["Stock","स्टॉक","Stock"],
+"Buyers":["Buyers","खरीदार","Buyers"],
+"Sales / Delivery":["Sales / Delivery","बिक्री / डिलीवरी","Bikri / Delivery"],
+"Payments & Reminders":["Payments & Reminders","पेमेंट और रिमाइंडर","Payments aur Reminders"],
+"Expiry Alerts":["Expiry Alerts","एक्सपायरी अलर्ट","Expiry Alerts"],
+"Expiry alerts":["Expiry alerts","एक्सपायरी अलर्ट","Expiry alerts"],
+"Reports":["Reports","रिपोर्ट","Reports"],
+"Team":["Team","टीम","Team"],
+"Settings":["Settings","सेटिंग्स","Settings"],
+"Audit":["Audit","ऑडिट","Audit"],
+"Low stock — order karna hai":["Low stock — time to order","कम स्टॉक — ऑर्डर करना है","Low stock — order karna hai"],
+"Low stock":["Low stock","कम स्टॉक","Low stock"],
+"Recent stock transactions":["Recent stock transactions","हाल के स्टॉक लेन-देन","Haal ke stock transactions"],
+"New product":["New product","नया प्रोडक्ट","Naya product"],
+"Edit product":["Edit product","प्रोडक्ट बदलें","Product badlo"],
+"Name *":["Name *","नाम *","Naam *"],
+"Name":["Name","नाम","Naam"],
+"Category":["Category","श्रेणी","Category"],
+"Company / brand":["Company / brand","कंपनी / ब्रांड","Company / brand"],
+"Barcode":["Barcode","बारकोड","Barcode"],
+"Unit":["Unit","इकाई","Unit"],
+"piece":["piece","पीस","piece"],
+"box":["box","बॉक्स","box"],
+"litre":["litre","लीटर","litre"],
+"ml":["ml","मिली","ml"],
+"kg":["kg","किलो","kg"],
+"gram":["gram","ग्राम","gram"],
+"dozen":["dozen","दर्जन","dozen"],
+"packet":["packet","पैकेट","packet"],
+"bottle":["bottle","बोतल","bottle"],
+"carton":["carton","कार्टन","carton"],
+"Pieces per box":["Pieces per box","एक बॉक्स में पीस","Ek box me pieces"],
+"Purchase price ₹/piece":["Purchase price ₹/piece","खरीद दाम ₹/पीस","Kharid daam ₹/piece"],
+"Selling price ₹/piece":["Selling price ₹/piece","बेचने का दाम ₹/पीस","Bechne ka daam ₹/piece"],
+"Low stock threshold (pieces)":["Low stock threshold (pieces)","कम स्टॉक सीमा (पीस)","Low stock limit (pieces)"],
+"Supplier":["Supplier","सप्लायर","Supplier"],
+"Save product":["Save product","प्रोडक्ट सेव करें","Product save karo"],
+"Clear":["Clear","साफ़ करें","Saaf karo"],
+"Search product / SKU / barcode":["Search product / SKU / barcode","प्रोडक्ट / SKU / बारकोड खोजें","Product / SKU / barcode dhoondho"],
+"Stock add karein (purchase entry)":["Add stock (purchase entry)","स्टॉक जोड़ें (खरीद एंट्री)","Maal add karo (purchase entry)"],
+"Product":["Product","प्रोडक्ट","Product"],
+"Batch number *":["Batch number *","बैच नंबर *","Batch number *"],
+"Batch number":["Batch number","बैच नंबर","Batch number"],
+"Mfg date":["Manufacturing date","बनने की तारीख","Banane ki date"],
+"Expiry date":["Expiry date","एक्सपायरी तारीख","Expiry date"],
+"Qty":["Qty","मात्रा","Qty"],
+"Qty type":["Qty type","मात्रा का प्रकार","Qty type"],
+"Pieces":["Pieces","पीस","Pieces"],
+"Boxes":["Boxes","बॉक्स","Boxes"],
+"Location":["Location","जगह","Jagah"],
+"Godown":["Godown","गोदाम","Godown"],
+"Shop":["Shop","दुकान","Dukaan"],
+"Note":["Note","नोट","Note"],
+"Add stock":["Add stock","स्टॉक जोड़ें","Stock add karo"],
+"Godown ↔ Shop transfer":["Godown ↔ Shop transfer","गोदाम ↔ दुकान ट्रांसफ़र","Godown ↔ Dukaan transfer"],
+"Qty (pieces)":["Qty (pieces)","मात्रा (पीस)","Qty (pieces)"],
+"From":["From","कहाँ से","Kahan se"],
+"To":["To","कहाँ","Kahan"],
+"Transfer (FEFO batch pehle)":["Transfer (FEFO batch first)","ट्रांसफ़र (पहले एक्सपायर होने वाला बैच पहले)","Transfer (pehle expiry wala batch pehle)"],
+"Damaged / expired adjustment":["Damaged / expired adjustment","खराब / एक्सपायर समायोजन","Damage / expired adjustment"],
+"Batch":["Batch","बैच","Batch"],
+"Qty remove (pieces)":["Qty to remove (pieces)","हटाने की मात्रा (पीस)","Hatane ki qty (pieces)"],
+"Kind":["Kind","प्रकार","Type"],
+"Damaged":["Damaged","खराब","Damage"],
+"Expired":["Expired","एक्सपायर हो गया","Expired"],
+"Other":["Other","अन्य","Doosra"],
+"Reason * (zaroori hai)":["Reason * (required)","वजह * (ज़रूरी है)","Wajah * (zaroori hai)"],
+"Packet phata hua mila":["Packet was found torn","पैकेट फटा हुआ मिला","Packet phata hua mila"],
+"Adjustment save karein":["Save adjustment","समायोजन सेव करें","Adjustment save karo"],
+"Scheme / free goods":["Scheme / free goods","स्कीम / मुफ़्त माल","Scheme / free maal"],
+"Free qty (pieces)":["Free qty (pieces)","मुफ़्त मात्रा (पीस)","Free qty (pieces)"],
+"Direction":["Direction","दिशा","Direction"],
+"Company se free aaya (in)":["Free goods received from company (in)","कंपनी से मुफ़्त आया (अंदर)","Company se free aaya (in)"],
+"Buyer ko free diya (out)":["Free goods given to buyer (out)","खरीदार को मुफ़्त दिया (बाहर)","Buyer ko free diya (out)"],
+"Scheme note *":["Scheme note *","स्कीम नोट *","Scheme note *"],
+"Scheme record karein":["Record scheme","स्कीम दर्ज करें","Scheme record karo"],
+"Damage claim (company ko)":["Damage claim (to company)","डैमेज क्लेम (कंपनी को)","Damage claim (company ko)"],
+"Company *":["Company *","कंपनी *","Company *"],
+"Company":["Company","कंपनी","Company"],
+"Claim amount ₹":["Claim amount ₹","क्लेम रकम ₹","Claim amount ₹"],
+"Status":["Status","स्थिति","Status"],
+"Pending":["Pending","बाकी है","Pending"],
+"Approved":["Approved","मंज़ूर","Approved"],
+"Rejected":["Rejected","नामंज़ूर","Rejected"],
+"Paid":["Paid","भुगतान हो गया","Paid"],
+"Claim record karein":["Record claim","क्लेम दर्ज करें","Claim record karo"],
+"Stock in / out history (ledger)":["Stock in / out history (ledger)","स्टॉक अंदर / बाहर इतिहास (खाता)","Stock in / out history (ledger)"],
+"New buyer":["New buyer","नया खरीदार","Naya buyer"],
+"Edit buyer":["Edit buyer","खरीदार बदलें","Buyer badlo"],
+"Shop / company":["Shop / company","दुकान / कंपनी","Dukaan / company"],
+"Mobile":["Mobile","मोबाइल","Mobile"],
+"WhatsApp":["WhatsApp","WhatsApp","WhatsApp"],
+"Address":["Address","पता","Address"],
+"City":["City","शहर","Sheher"],
+"Payment terms (days)":["Payment terms (days)","पेमेंट की अवधि (दिन)","Payment terms (din)"],
+"Save buyer":["Save buyer","खरीदार सेव करें","Buyer save karo"],
+"Search buyer":["Search buyer","खरीदार खोजें","Buyer dhoondho"],
+"New sale / delivery invoice":["New sale / delivery invoice","नई बिक्री / डिलीवरी इनवॉइस","Nayi bikri / delivery invoice"],
+"Stock FEFO se katega (sabse pehle expiry wala batch pehle). Expired stock nahi bikega.":["Stock is deducted FEFO (earliest expiry batch first). Expired stock will not be sold.","स्टॉक FEFO से कटेगा (सबसे पहले एक्सपायर होने वाला बैच पहले)। एक्सपायर स्टॉक नहीं बिकेगा।","Stock FEFO se katega (sabse pehle expiry wala batch pehle). Expired stock nahi bikega."],
+"Buyer":["Buyer","खरीदार","Buyer"],
+"Invoice date":["Invoice date","इनवॉइस तारीख","Invoice date"],
+"Due date (khali = buyer terms se)":["Due date (blank = from buyer terms)","देय तारीख (खाली = खरीदार की अवधि से)","Due date (khali = buyer terms se)"],
+"Abhi received ₹":["Received now ₹","अभी मिला ₹","Abhi mila ₹"],
+"Payment method":["Payment method","पेमेंट का तरीका","Payment method"],
+"Cash":["Cash","नकद","Cash"],
+"UPI":["UPI","UPI","UPI"],
+"Bank":["Bank","बैंक","Bank"],
+"Cheque":["Cheque","चेक","Cheque"],
+"Items":["Items","सामान","Items"],
+"+ Item add karein":["+ Add item","+ सामान जोड़ें","+ Item add karo"],
+"Total:":["Total:","कुल:","Total:"],
+"Total":["Total","कुल","Total"],
+"Invoice banayein (stock katega)":["Create invoice (stock will be deducted)","इनवॉइस बनाएँ (स्टॉक कटेगा)","Invoice banao (stock katega)"],
+"Invoices":["Invoices","इनवॉइस","Invoices"],
+"Payment record karein":["Record payment","पेमेंट दर्ज करें","Payment record karo"],
+"Invoice (pending wale)":["Invoice (pending ones)","इनवॉइस (बाकी वाले)","Invoice (pending wale)"],
+"Amount ₹":["Amount ₹","रकम ₹","Amount ₹"],
+"Amount":["Amount","रकम","Amount"],
+"Date":["Date","तारीख","Date"],
+"Method":["Method","तरीका","Method"],
+"Payment save karein":["Save payment","पेमेंट सेव करें","Payment save karo"],
+"Payment yahan sirf record hota hai — paisa collect nahi hota. Cash/UPI buyer se alag se lein.":["Payments are only recorded here — money is not collected. Take cash/UPI from the buyer separately.","पेमेंट यहाँ सिर्फ़ दर्ज होता है — पैसा जमा नहीं होता। नकद/UPI खरीदार से अलग से लें।","Payment yahan sirf record hota hai — paisa collect nahi hota. Cash/UPI buyer se alag se lo."],
+"Reminder schedule (due-7, due-1, due, overdue)":["Reminder schedule (due-7, due-1, due, overdue)","रिमाइंडर समय (देय-7, देय-1, देय तारीख, देरी)","Reminder schedule (due-7, due-1, due, overdue)"],
+"WhatsApp button dabane se message bhara hua khulega — check karke send aap khud dabayein, phir “Sent mark karein”. Kuch bhi auto-send nahi hota. Invoice paid hote hi reminder band.":["Tapping the WhatsApp button opens a ready message — check it, tap send yourself, then “Mark sent”. Nothing is auto-sent. Reminders stop once the invoice is paid.","WhatsApp बटन दबाने से तैयार संदेश खुलेगा — जाँचकर भेजें खुद दबाएँ, फिर “भेजा हुआ दर्ज करें”। कुछ भी अपने आप नहीं भेजा जाता। इनवॉइस का भुगतान होते ही रिमाइंडर बंद।","WhatsApp button dabane se message bhara hua khulega — check karke send khud dabao, phir “Sent mark karo”. Kuch bhi auto-send nahi hota. Invoice paid hote hi reminder band."],
+"Reminder history":["Reminder history","रिमाइंडर इतिहास","Reminder history"],
+"Recent payments":["Recent payments","हाल के पेमेंट","Haal ke payments"],
+"Period":["Period","अवधि","Period"],
+"Daily (aaj)":["Daily (today)","रोज़ (आज)","Daily (aaj)"],
+"Weekly (is hafte)":["Weekly (this week)","हफ़्तावार (इस हफ़्ते)","Weekly (is hafte)"],
+"Monthly (is mahine)":["Monthly (this month)","महीनावार (इस महीने)","Monthly (is mahine)"],
+"All time":["All time","सारा समय","Saara time"],
+"Report dekhein":["View report","रिपोर्ट देखें","Report dekho"],
+"CSV export:":["CSV export:","CSV निर्यात:","CSV export:"],
+"Products":["Products","प्रोडक्ट","Products"],
+"Buyers outstanding":["Buyers outstanding","खरीदारों का बकाया","Buyers ka udhaar"],
+"Sales":["Sales","बिक्री","Bikri"],
+"Expiry":["Expiry","एक्सपायरी","Expiry"],
+"Team member add karein (Admin only)":["Add team member (Admin only)","टीम सदस्य जोड़ें (सिर्फ़ एडमिन)","Team member add karo (sirf Admin)"],
+"Password (min 8)":["Password (min 8)","पासवर्ड (कम से कम 8)","Password (kam se kam 8)"],
+"Role":["Role","भूमिका","Role"],
+"Staff":["Staff","स्टाफ़","Staff"],
+"Manager":["Manager","मैनेजर","Manager"],
+"Accounts":["Accounts","अकाउंट्स","Accounts"],
+"Admin":["Admin","एडमिन","Admin"],
+"Staff: entries/delivery only. Accounts: payments/invoices/reports. Manager: sab, team/settings chhod ke. Admin: sab kuch.":["Staff: entries/delivery only. Accounts: payments/invoices/reports. Manager: everything except team/settings. Admin: everything.","स्टाफ़: सिर्फ़ एंट्री/डिलीवरी। अकाउंट्स: पेमेंट/इनवॉइस/रिपोर्ट। मैनेजर: टीम/सेटिंग्स छोड़कर सब। एडमिन: सब कुछ।","Staff: sirf entries/delivery. Accounts: payments/invoices/reports. Manager: team/settings chhod ke sab. Admin: sab kuch."],
+"Member add karein":["Add member","सदस्य जोड़ें","Member add karo"],
+"Business profile & settings (Admin only)":["Business profile & settings (Admin only)","बिज़नेस प्रोफ़ाइल और सेटिंग्स (सिर्फ़ एडमिन)","Business profile aur settings (sirf Admin)"],
+"Business name":["Business name","बिज़नेस का नाम","Business ka naam"],
+"Expiry alert days (comma se)":["Expiry alert days (comma separated)","एक्सपायरी अलर्ट दिन (कॉमा से अलग)","Expiry alert din (comma se)"],
+"Settings save karein":["Save settings","सेटिंग्स सेव करें","Settings save karo"],
+"Audit log — kisne kya badla":["Audit log — who changed what","ऑडिट लॉग — किसने क्या बदला","Audit log — kisne kya badla"],
+"Abhi kuch nahi hai.":["Nothing here yet.","अभी कुछ नहीं है।","Abhi kuch nahi hai."],
+"Abhi stock nahi hai.":["No stock yet.","अभी स्टॉक नहीं है।","Abhi stock nahi hai."],
+"Aaj ki bikri":["Today's sales","आज की बिक्री","Aaj ki bikri"],
+"Aaj collection":["Today's collection","आज का कलेक्शन","Aaj collection"],
+"Kul udhaar":["Total outstanding","कुल उधार","Kul udhaar"],
+"Stock ki keemat":["Stock value","स्टॉक की कीमत","Stock ki keemat"],
+"Sales trend — pichhle 7 din":["Sales trend — last 7 days","बिक्री रुझान — पिछले 7 दिन","Bikri trend — pichhle 7 din"],
+"Bikri aur collection, roz ka":["Daily sales and collection","रोज़ की बिक्री और कलेक्शन","Roz ki bikri aur collection"],
+"Bikri":["Sales","बिक्री","Bikri"],
+"Collection":["Collection","कलेक्शन","Collection"],
+"Stock kahan hai":["Where the stock is","स्टॉक कहाँ है","Stock kahan hai"],
+"Godown vs dukaan":["Godown vs shop","गोदाम बनाम दुकान","Godown vs dukaan"],
+"Dukaan":["Shop","दुकान","Dukaan"],
+"Company-wise stock":["Company-wise stock","कंपनी के हिसाब से स्टॉक","Company-wise stock"],
+"Keemat ke hisaab se":["By value","कीमत के हिसाब से","Keemat ke hisaab se"],
+"Alerts":["Alerts","अलर्ट","Alerts"],
+"Overdue payment":["Overdue payments","देरी वाला पेमेंट","Overdue payment"],
+"Overdue":["Overdue","देरी","Overdue"],
+"Recent activity":["Recent activity","हाल की गतिविधि","Haal ki activity"],
+"Aakhri stock movement":["Latest stock movement","आखिरी स्टॉक हलचल","Aakhri stock movement"],
+"Top products":["Top products","सबसे ज़्यादा बिकने वाले प्रोडक्ट","Sabse zyada bikne wale products"],
+"Sabse zyada udhaar":["Highest outstanding","सबसे ज़्यादा उधार","Sabse zyada udhaar"],
+"Threshold":["Threshold","सीमा","Limit"],
+"Type":["Type","प्रकार","Type"],
+"Ref":["Ref","संदर्भ","Ref"],
+"Reason":["Reason","वजह","Wajah"],
+"Nearest expiry":["Nearest expiry","सबसे पास की एक्सपायरी","Sabse paas ki expiry"],
+"Value":["Value","कीमत","Keemat"],
+"Edit":["Edit","बदलें","Badlo"],
+"Archive":["Archive","आर्काइव","Archive"],
+"Product archive ho gaya.":["Product archived.","प्रोडक्ट आर्काइव हो गया।","Product archive ho gaya."],
+"Product save ho gaya.":["Product saved.","प्रोडक्ट सेव हो गया।","Product save ho gaya."],
+"Scheme records":["Scheme records","स्कीम रिकॉर्ड","Scheme records"],
+"Direction":["Direction","दिशा","Direction"],
+"Free qty":["Free qty","मुफ़्त मात्रा","Free qty"],
+"Damage claims":["Damage claims","डैमेज क्लेम","Damage claims"],
+"Claim status update ho gaya.":["Claim status updated.","क्लेम स्थिति अपडेट हो गई।","Claim status update ho gaya."],
+"Stock add ho gaya.":["Stock added.","स्टॉक जुड़ गया।","Stock add ho gaya."],
+"Transfer ho gaya.":["Transfer done.","ट्रांसफ़र हो गया।","Transfer ho gaya."],
+"Adjustment save ho gaya.":["Adjustment saved.","समायोजन सेव हो गया।","Adjustment save ho gaya."],
+"Scheme record ho gaya.":["Scheme recorded.","स्कीम दर्ज हो गई।","Scheme record ho gaya."],
+"Damage claim record ho gaya.":["Damage claim recorded.","डैमेज क्लेम दर्ज हो गया।","Damage claim record ho gaya."],
+"Terms":["Terms","अवधि","Terms"],
+"Supplied":["Supplied","दिया गया","Diya gaya"],
+"Received":["Received","मिला","Mila"],
+"Outstanding":["Outstanding","बकाया","Udhaar"],
+"History":["History","इतिहास","History"],
+"Buyer archive ho gaya.":["Buyer archived.","खरीदार आर्काइव हो गया।","Buyer archive ho gaya."],
+"Buyer save ho gaya.":["Buyer saved.","खरीदार सेव हो गया।","Buyer save ho gaya."],
+"Rate ₹ (per piece/box)":["Rate ₹ (per piece/box)","दाम ₹ (प्रति पीस/बॉक्स)","Rate ₹ (per piece/box)"],
+"Remove":["Remove","हटाएँ","Hatao"],
+"Invoice":["Invoice","इनवॉइस","Invoice"],
+"Due":["Due","देय तारीख","Due date"],
+"Balance":["Balance","बकाया","Balance"],
+"Print challan":["Print challan","चालान छापें","Challan print karo"],
+"Remind on":["Remind on","याद दिलाएँ","Remind karo"],
+"Kind":["Kind","प्रकार","Type"],
+"Aaj":["Today","आज","Aaj"],
+"WhatsApp bhejein":["Send on WhatsApp","WhatsApp पर भेजें","WhatsApp bhejo"],
+"Number nahi hai":["No number","नंबर नहीं है","Number nahi hai"],
+"Sent mark karein":["Mark sent","भेजा हुआ दर्ज करें","Sent mark karo"],
+"Channel":["Channel","माध्यम","Channel"],
+"Invoice ID":["Invoice ID","इनवॉइस ID","Invoice ID"],
+"Reminder sent mark ho gaya.":["Reminder marked as sent.","रिमाइंडर भेजा हुआ दर्ज हो गया।","Reminder sent mark ho gaya."],
+"Days left":["Days left","बचे दिन","Bache din"],
+"Profit (sell-purchase)":["Profit (sell − purchase)","मुनाफ़ा (बेचना − खरीद)","Munafa (bechna − kharid)"],
+"Stock in (pcs)":["Stock in (pcs)","स्टॉक अंदर (पीस)","Stock in (pcs)"],
+"Stock out (pcs)":["Stock out (pcs)","स्टॉक बाहर (पीस)","Stock out (pcs)"],
+"Sales — daily / weekly / monthly":["Sales — daily / weekly / monthly","बिक्री — रोज़ / हफ़्ता / महीना","Bikri — daily / weekly / monthly"],
+"Daily":["Daily","रोज़","Daily"],
+"Weekly (Mon se)":["Weekly (from Mon)","हफ़्तावार (सोमवार से)","Weekly (Somvaar se)"],
+"Monthly":["Monthly","महीनावार","Monthly"],
+"Product-wise":["Product-wise","प्रोडक्ट के हिसाब से","Product-wise"],
+"Qty pcs":["Qty pcs","मात्रा पीस","Qty pcs"],
+"Cost":["Cost","लागत","Laagat"],
+"Profit":["Profit","मुनाफ़ा","Munafa"],
+"Buyer-wise":["Buyer-wise","खरीदार के हिसाब से","Buyer-wise"],
+"Outstanding / overdue invoices":["Outstanding / overdue invoices","बकाया / देरी वाले इनवॉइस","Udhaar / overdue invoices"],
+"Expiring (90 din) aur expired":["Expiring (90 days) and expired","एक्सपायर होने वाले (90 दिन) और एक्सपायर","Expiry hone wale (90 din) aur expired"],
+"Active":["Active","चालू","Active"],
+"Yes":["Yes","हाँ","Haan"],
+"No":["No","नहीं","Nahi"],
+"Deactivate":["Deactivate","बंद करें","Band karo"],
+"Activate":["Activate","चालू करें","Chalu karo"],
+"Role update ho gaya.":["Role updated.","भूमिका अपडेट हो गई।","Role update ho gaya."],
+"Team update ho gaya.":["Team updated.","टीम अपडेट हो गई।","Team update ho gaya."],
+"Team member add ho gaya.":["Team member added.","टीम सदस्य जुड़ गया।","Team member add ho gaya."],
+"Settings save ho gayi.":["Settings saved.","सेटिंग्स सेव हो गईं।","Settings save ho gayi."],
+"User":["User","उपयोगकर्ता","User"],
+"Action":["Action","काम","Action"],
+"Entity":["Entity","चीज़","Entity"],
+"Details":["Details","विवरण","Details"],
+"Team sirf Admin dekh sakta hai.":["Only Admin can view the team.","टीम सिर्फ़ एडमिन देख सकता है।","Team sirf Admin dekh sakta hai."],
+"Biscuits, Soap, Atta...":["Biscuits, Soap, Atta...","बिस्कुट, साबुन, आटा...","Biscuits, Soap, Atta..."],
+"10+1 scheme":["10+1 scheme","10+1 स्कीम","10+1 scheme"],
+"pieces kul":["total pieces","कुल पीस","kul pieces"],
+"Mon":["Mon","सोम","Som"],
+"Tue":["Tue","मंगल","Mangal"],
+"Wed":["Wed","बुध","Budh"],
+"Thu":["Thu","गुरु","Guru"],
+"Fri":["Fri","शुक्र","Shukra"],
+"Sat":["Sat","शनि","Shani"],
+"Sun":["Sun","रवि","Ravi"]
+};
+const LANGS=["en","hi","roman"];
+let lang=localStorage.getItem("stocksaathi-lang");
+if(!LANGS.includes(lang))lang="en";
+const origText=new WeakMap(),origAttr=new WeakMap();
+function trPhrase(src){
+  const e=I18N[src];if(!e)return null;
+  return e[LANGS.indexOf(lang)];
+}
+function translateText(src){
+  if(!src||!src.trim())return src;
+  const trimmed=src.trim();
+  const exact=trPhrase(trimmed);
+  if(exact!==null)return src.replace(trimmed,exact);
+  let out=src;
+  // dynamic patterns first
+  const P={
+    en:[[/(\d[\d,]*)\s+din terms/g,"$1 day terms"],[/(\d[\d,]*)\s+din\b/g,"$1 days"],
+        [/(\d[\d,]*)\s+invoices pending/g,"$1 invoices pending"],
+        [/(\d[\d,]*)\s+pcs bika/g,"$1 pcs sold"],[/(\d[\d,]*)\s+products/g,"$1 products"],
+        [/(\d[\d,]*)\s+pieces/g,"$1 pieces"],[/\bdue\s+(?=\d)/g,"due "],
+        [/Last sent/g,"Last sent"],[/pcs\/box · sell/g,"pcs/box · sell"],
+        [/Expired — bechna band, adjustment\/claim karein/g,"Expired — stop selling, adjust/claim"],
+        [/Team sirf Admin dekh sakta hai\./g,"Only Admin can view the team."],
+        [/Invoice (INV-[\d-]+) ban gaya — total/g,"Invoice $1 created — total"],
+        [/balance (₹[\d,]+\.\d\d), due/g,"balance $1, due"],
+        [/Payment save — (INV-[\d-]+) balance ab/g,"Payment saved — $1 balance now"],
+        [/— history/g,"— history"]],
+    hi:[[/(\d[\d,]*)\s+din terms/g,"$1 दिन की अवधि"],[/(\d[\d,]*)\s+din\b/g,"$1 दिन"],
+        [/(\d[\d,]*)\s+invoices pending/g,"$1 इनवॉइस बाकी"],
+        [/(\d[\d,]*)\s+pcs bika/g,"$1 पीस बिका"],[/(\d[\d,]*)\s+products/g,"$1 प्रोडक्ट"],
+        [/(\d[\d,]*)\s+pieces/g,"$1 पीस"],[/\bdue\s+(?=\d)/g,"देय "],
+        [/Last sent/g,"आखिरी बार भेजा"],[/pcs\/box · sell/g,"पीस/बॉक्स · बेचने का दाम"],
+        [/Expired — bechna band, adjustment\/claim karein/g,"एक्सपायर — बेचना बंद, समायोजन/क्लेम करें"],
+        [/Team sirf Admin dekh sakta hai\./g,"टीम सिर्फ़ एडमिन देख सकता है।"],
+        [/Invoice (INV-[\d-]+) ban gaya — total/g,"इनवॉइस $1 बन गया — कुल"],
+        [/balance (₹[\d,]+\.\d\d), due/g,"बकाया $1, देय"],
+        [/Payment save — (INV-[\d-]+) balance ab/g,"पेमेंट सेव — $1 बकाया अब"],
+        [/— history/g,"— इतिहास"],
+        [/Expiry (\d+) batch · Expired (\d+) · Low stock (\d+)/g,"एक्सपायरी $1 बैच · एक्सपायर $2 · कम स्टॉक $3"],
+        [/Batch (\S+) · ([\d,]+) pcs/g,"बैच $1 · $2 पीस"],
+        [/Batch (\S+) exp (\S+) \(([\d,]+) pcs\)/g,"बैच $1 एक्सपायरी $2 ($3 पीस)"]],
+    roman:[[/(\d[\d,]*)\s+din terms/g,"$1 din terms"],[/(\d[\d,]*)\s+din\b/g,"$1 din"],
+        [/(\d[\d,]*)\s+invoices pending/g,"$1 invoices pending"],
+        [/(\d[\d,]*)\s+pcs bika/g,"$1 pcs bika"],[/(\d[\d,]*)\s+products/g,"$1 products"],
+        [/(\d[\d,]*)\s+pieces/g,"$1 pieces"],
+        [/Expired — bechna band, adjustment\/claim karein/g,"Expired — bechna band, adjustment/claim karo"],
+        [/Team sirf Admin dekh sakta hai\./g,"Team sirf Admin dekh sakta hai."],
+        [/Invoice (INV-[\d-]+) ban gaya — total/g,"Invoice $1 ban gaya — total"],
+        [/Payment save — (INV-[\d-]+) balance ab/g,"Payment save — $1 balance ab"]]
+  };
+  for(const [re,rep] of (P[lang]||[]))out=out.replace(re,rep);
+  // phrase replacements, longest first
+  const keys=Object.keys(I18N).sort((a,b)=>b.length-a.length);
+  for(const k of keys){
+    if(k.length<3)continue;
+    if(out.includes(k))out=out.split(k).join(trPhrase(k));
+  }
+  return out;
+}
+let translating=false;
+function applyLang(redraw){
+  if(translating)return;translating=true;
+  try{
+    document.documentElement.lang=lang==="hi"?"hi":"en";
+    document.title=translateText("StockSaathi — stock, expiry, delivery aur payment");
+    const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{
+      acceptNode:n=>{
+        const p=n.parentElement;
+        if(!p||["SCRIPT","STYLE","CANVAS"].includes(p.tagName))return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.trim()?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_REJECT;
+      }});
+    const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
+    for(const n of nodes){
+      const rec=origText.get(n);
+      if(!rec||(n.nodeValue!==rec.last&&n.nodeValue!==rec.orig))
+        origText.set(n,{orig:n.nodeValue,last:n.nodeValue});
+      const r=origText.get(n);
+      const t=translateText(r.orig);
+      r.last=t;
+      if(n.nodeValue!==t)n.nodeValue=t;
+    }
+    document.querySelectorAll("[placeholder],[aria-label],[title]").forEach(el=>{
+      if(!origAttr.has(el))origAttr.set(el,{});
+      const store=origAttr.get(el);
+      for(const a of ["placeholder","aria-label","title"]){
+        if(el.hasAttribute(a)){
+          const cur=el.getAttribute(a),rec=store[a];
+          if(!rec||(cur!==rec.last&&cur!==rec.orig))store[a]={orig:cur,last:cur};
+          const t=translateText(store[a].orig);store[a].last=t;
+          if(cur!==t)el.setAttribute(a,t);
+        }
+      }
+    });
+    document.querySelectorAll("[data-lang]").forEach(b=>{
+      const on=b.dataset.lang===lang;
+      b.setAttribute("aria-pressed",String(on));
+      b.classList.toggle("lang-on",on);
+    });
+    if(redraw){ // redraw canvases so day labels / centre text follow language
+      if(!$("demoDash").classList.contains("hidden"))renderDash($("demoBody"),DEMO);
+      else if(me&&!$("view-dash").classList.contains("hidden"))loadDash().catch(()=>{});
+    }
+  }finally{translating=false;}
+}
+function setLang(l){
+  if(!LANGS.includes(l))return;
+  lang=l;localStorage.setItem("stocksaathi-lang",l);applyLang(true);
+}
+document.querySelectorAll("[data-lang]").forEach(b=>b.onclick=()=>setLang(b.dataset.lang));
+new MutationObserver(()=>{
+  if(translating)return;
+  clearTimeout(window.__i18nT);
+  window.__i18nT=setTimeout(()=>{if(!translating)applyLang();},30);
+}).observe(document.body,{childList:true,subtree:true,characterData:true});
+function updateHeaderAuth(){
+  const logged=!!me;
+  $("hdrAuth").classList.toggle("hidden",logged);
+  $("hdrUser").classList.toggle("hidden",!logged);
+  if(logged)$("hdrWho").textContent=`${me.name} (${me.role})`;
+}
+function gotoAuth(register){
+  if(registering!==register)$("authToggle").click();
+  $("auth").scrollIntoView({behavior:"smooth"});
+  setTimeout(()=>$("aEmail").focus(),350);
+}
+$("hdrLogin").onclick=()=>gotoAuth(false);
+$("hdrRegister").onclick=()=>gotoAuth(true);
+$("hdrLogout").onclick=()=>$("logout").click();
+applyLang(true);updateHeaderAuth();
+
 // Restore session on reload.
 api("/api/me").then(async m=>{me=m;csrf=m.csrf_token;
   $("auth").classList.add("hidden");$("demoDash").classList.add("hidden");$("app").classList.remove("hidden");
   $("who").textContent=`${me.business.name} · ${me.name} (${me.role})`;
+  if(typeof updateHeaderAuth==="function")updateHeaderAuth();
   fillSettings();await refreshLookups();await loadDash();}).catch(()=>{});
 </script></body></html>
