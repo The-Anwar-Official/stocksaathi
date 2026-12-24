@@ -349,3 +349,45 @@ def test_security_headers_and_size_limit(client, auth):
     big = client.post("/api/products", headers=auth,
                       json={"name": "x" * 300_000, "sku": "BIG"})
     assert big.status_code == 413
+
+
+def test_confirm_password_mismatch_and_cookie_attrs(client):
+    r = client.post("/api/auth/register", json={
+        "business_name": "Mismatch Co", "name": "Owner",
+        "email": "mismatch@example.com", "password": "password123",
+        "confirm_password": "different123"})
+    assert r.status_code == 422
+    r = client.post("/api/auth/register", json={
+        "business_name": "Match Co", "name": "Owner",
+        "email": "match@example.com", "password": "password123",
+        "confirm_password": "password123"})
+    assert r.status_code == 200, r.text
+    cookie = r.headers.get("set-cookie", "").lower()
+    assert "httponly" in cookie and "samesite=lax" in cookie and "path=/" in cookie
+    assert client.get("/api/me").status_code == 200
+
+
+def test_product_unit_dropdown_values(client):
+    auth = register(client, "units@example.com")
+    for i, unit in enumerate(["piece", "box", "litre", "ml", "kg", "gram",
+                              "dozen", "packet", "bottle", "carton"]):
+        r = client.post("/api/products", headers=auth, json={
+            "name": f"P{i}", "sku": f"U-{i}", "unit": unit})
+        assert r.status_code == 200 and r.json()["unit"] == unit, r.text
+    r = client.post("/api/products", headers=auth, json={
+        "name": "Bad", "sku": "U-BAD", "unit": "furlong"})
+    assert r.status_code == 422
+
+
+def test_frontend_auth_and_form_fixes(client):
+    html = client.get("/").text
+    assert 'data-eye="aPass"' in html and 'data-eye="aPass2"' in html
+    assert 'id="aPass2"' in html and "confirm_password" in html
+    assert 'credentials:"same-origin"' in html and "sessionExpired" in html
+    assert '<select id="pUnit">' in html
+    for unit in ["litre", "kg", "gram", "dozen", "carton"]:
+        assert f'value="{unit}"' in html
+    assert 'input[type="number"]' in html and ".select()" in html
+    # Search is in product list area, not inside New product form panel
+    form = html.split('id="productFormTitle"')[1].split("Save product")[0]
+    assert "productQ" not in form and "Search product" not in form

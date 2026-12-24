@@ -37,7 +37,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .b-warn{color:var(--amber);border-color:var(--amber)}.b-bad{color:var(--red);border-color:var(--red)}
 .b-good{color:var(--green);border-color:var(--green)}
 .err{color:var(--red);min-height:1.2em}.ok{color:var(--green)}.muted{color:var(--muted)}
-.hidden{display:none}a{color:var(--amber)}
+.hidden{display:none}.pw{position:relative}.pw input{padding-right:64px}.pw button{position:absolute;right:6px;top:10px;padding:4px 10px;font-size:12px}a{color:var(--amber)}
 a.btn{display:inline-block;background:var(--green);color:#07130c;border-radius:999px;
 padding:6px 14px;font-weight:700;text-decoration:none;font-size:13px}
 .item-row{display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:10px;align-items:end}
@@ -55,7 +55,8 @@ padding:6px 14px;font-weight:700;text-decoration:none;font-size:13px}
 <label>Your name<input id="rName" autocomplete="name"></label>
 <label>Phone<input id="rPhone" autocomplete="tel"></label></div>
 <label>Email<input id="aEmail" type="email" autocomplete="email"></label>
-<label>Password<input id="aPass" type="password" autocomplete="current-password"></label>
+<label>Password<span class="pw"><input id="aPass" type="password" autocomplete="current-password"><button type="button" class="ghost" data-eye="aPass" aria-label="Password dikhayein/chhupayein">Dekhein</button></span></label>
+<div id="confirmWrap" class="hidden"><label>Password dobara likhein (confirm) *<span class="pw"><input id="aPass2" type="password" autocomplete="new-password"><button type="button" class="ghost" data-eye="aPass2" aria-label="Password dikhayein/chhupayein">Dekhein</button></span></label></div>
 <button id="authBtn">Log in</button>
 <button class="ghost" id="authToggle">New here? Register</button>
 </section>
@@ -89,7 +90,7 @@ padding:6px 14px;font-weight:700;text-decoration:none;font-size:13px}
 <label>Name *<input id="pName"></label><label>SKU *<input id="pSku"></label>
 <label>Category<input id="pCategory" placeholder="Biscuits, Soap, Atta..."></label>
 <label>Company / brand<input id="pCompany"></label>
-<label>Barcode<input id="pBarcode"></label><label>Unit<input id="pUnit" value="piece"></label>
+<label>Barcode<input id="pBarcode"></label><label>Unit<select id="pUnit"><option value="piece">piece</option><option value="box">box</option><option value="litre">litre</option><option value="ml">ml</option><option value="kg">kg</option><option value="gram">gram</option><option value="dozen">dozen</option><option value="packet">packet</option><option value="bottle">bottle</option><option value="carton">carton</option></select></label>
 <label>Pieces per box<input id="pPpb" type="number" min="1" value="1"></label>
 <label>Purchase price ₹/piece<input id="pPurchase" type="number" step="0.01" min="0" value="0"></label>
 <label>Selling price ₹/piece<input id="pSelling" type="number" step="0.01" min="0" value="0"></label>
@@ -223,7 +224,7 @@ padding:6px 14px;font-weight:700;text-decoration:none;font-size:13px}
 <section id="view-team" class="hidden">
 <div class="panel"><h2 style="margin-top:0">Team member add karein (Admin only)</h2><div class="grid">
 <label>Name<input id="tmName"></label><label>Email<input id="tmEmail" type="email"></label>
-<label>Password (min 8)<input id="tmPass" type="password"></label>
+<label>Password (min 8)<span class="pw"><input id="tmPass" type="password"><button type="button" class="ghost" data-eye="tmPass">Dekhein</button></span></label>
 <label>Role<select id="tmRole"><option>Staff</option><option>Manager</option><option>Accounts</option><option>Admin</option></select></label></div>
 <p class="muted">Staff: entries/delivery only. Accounts: payments/invoices/reports. Manager: sab, team/settings chhod ke. Admin: sab kuch.</p>
 <button id="teamAdd">Member add karein</button></div>
@@ -251,10 +252,11 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const inr=n=>"₹"+Number(n||0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 const num=n=>Number(n||0).toLocaleString("en-IN");
 async function api(path,opts={}){
-  const r=await fetch(path,{method:opts.method||"GET",
+  const r=await fetch(path,{method:opts.method||"GET",credentials:"same-origin",
     headers:{"Content-Type":"application/json","X-CSRF-Token":csrf},
     body:opts.body?JSON.stringify(opts.body):undefined});
   const data=await r.json().catch(()=>({}));
+  if(r.status===401&&me&&!path.startsWith("/api/auth/")){sessionExpired();}
   if(!r.ok)throw new Error((data.error&&data.error.message)||("Error "+r.status));
   return data;
 }
@@ -269,15 +271,22 @@ function table(head,rows){return rows.length?
 function badge(status){const cls=status==="Paid"?"b-good":status==="Overdue"?"b-bad":"b-warn";
   return `<span class="badge ${cls}">${esc(status)}</span>`;}
 
+// ----- helpers: eye, number select, session -----
+document.querySelectorAll("[data-eye]").forEach(b=>b.onclick=()=>{const i=$(b.dataset.eye);
+  i.type=i.type==="password"?"text":"password";b.textContent=i.type==="password"?"Dekhein":"Chhupayein";i.focus();});
+document.addEventListener("focusin",e=>{if(e.target.matches&&e.target.matches('input[type="number"]'))e.target.select();});
+function sessionExpired(){me=null;csrf="";$("app").classList.add("hidden");$("auth").classList.remove("hidden");
+  $("authErr").textContent="Session khatm ho gaya — dobara log in karein.";}
 // ----- auth -----
 $("authToggle").onclick=()=>{registering=!registering;
-  $("regFields").classList.toggle("hidden",!registering);
+  $("regFields").classList.toggle("hidden",!registering);$("confirmWrap").classList.toggle("hidden",!registering);$("aPass").autocomplete=registering?"new-password":"current-password";
   $("authTitle").textContent=registering?"Register — naya business":"Log in";
   $("authBtn").textContent=registering?"Register karein":"Log in";
   $("authToggle").textContent=registering?"Pehle se account hai? Log in":"New here? Register";};
 $("authBtn").onclick=async()=>{try{
+  if(registering&&$("aPass").value!==$("aPass2").value)throw new Error("Dono password ek jaise nahi hain — dobara check karein");
   const body=registering?{business_name:val("rBiz"),name:val("rName"),phone:val("rPhone"),
-    email:val("aEmail"),password:$("aPass").value}
+    email:val("aEmail"),password:$("aPass").value,confirm_password:$("aPass2").value}
     :{email:val("aEmail"),password:$("aPass").value};
   const r=await api(registering?"/api/auth/register":"/api/auth/login",{method:"POST",body});
   csrf=r.csrf_token;await enter();
@@ -302,7 +311,7 @@ document.querySelectorAll("#nav [data-view]").forEach(btn=>btn.onclick=async()=>
   const view=btn.dataset.view;
   document.querySelectorAll("#app > section").forEach(s=>s.classList.add("hidden"));
   $("view-"+view).classList.remove("hidden");
-  try{await loaders[view]();}catch(e){showErr(e);}
+  try{if(!me){sessionExpired();return;}await loaders[view]();}catch(e){if(me)showErr(e);}
 });
 
 async function refreshLookups(){
@@ -357,7 +366,7 @@ async function loadProducts(){
 }
 window.editProduct=id=>{const p=products.find(x=>x.id===id);if(!p)return;
   $("pId").value=p.id;$("pName").value=p.name;$("pSku").value=p.sku;$("pCategory").value=p.category;
-  $("pCompany").value=p.company;$("pBarcode").value=p.barcode;$("pUnit").value=p.unit;
+  $("pCompany").value=p.company;$("pBarcode").value=p.barcode;$("pUnit").value=[...$("pUnit").options].some(o=>o.value===p.unit)?p.unit:"piece";
   $("pPpb").value=p.pieces_per_box;$("pPurchase").value=p.purchase_price;
   $("pSelling").value=p.selling_price;$("pLow").value=p.low_stock_threshold;
   $("pSupplier").value=p.supplier;$("productFormTitle").textContent="Edit product";
