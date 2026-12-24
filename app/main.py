@@ -31,6 +31,7 @@ COOKIE = "stocksaathi_session"
 _login_hits = defaultdict(list)
 ROLES = ("Admin", "Manager", "Staff", "Accounts")
 LOCATIONS = ("godown", "shop")
+UNITS = ("piece", "box", "litre", "ml", "kg", "gram", "dozen", "packet", "bottle", "carton")
 # Server-side permission matrix. Staff = entries/delivery only (no delete,
 # no reports/export, no payments). Accounts = payments/invoices/reports.
 # Manager = most things except team/settings. Admin = everything.
@@ -90,6 +91,7 @@ class RegisterIn(BaseModel):
     email: str = Field(min_length=5, max_length=200)
     password: str = Field(min_length=8, max_length=200)
     phone: str = Field(default="", max_length=32)
+    confirm_password: str | None = None
 
 
 class LoginIn(BaseModel):
@@ -278,7 +280,7 @@ def start_session(db, user):
                    expires_at=dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=14)))
     db.commit()
     resp = JSONResponse({"ok": True, "csrf_token": csrf})
-    resp.set_cookie(COOKIE, token, httponly=True, samesite="lax",
+    resp.set_cookie(COOKIE, token, httponly=True, samesite="lax", path="/",
                     secure=cookie_secure(), max_age=14 * 86400)
     return resp
 
@@ -523,6 +525,8 @@ def register(data: RegisterIn, db: DBSession = Depends(get_db)):
     email = data.email.strip().lower()
     if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
         return err(422, "invalid_email", "Enter a valid email address")
+    if data.confirm_password is not None and data.confirm_password != data.password:
+        return err(422, "password_mismatch", "Dono password ek jaise nahi hain — dobara check karein")
     if db.scalar(select(User).where(User.email == email)):
         return err(409, "email_taken", "This email is already registered")
     biz = Business(name=data.business_name.strip(), phone=data.phone.strip())
@@ -555,7 +559,7 @@ def logout(request: Request, db: DBSession = Depends(get_db), user=Depends(requi
     if sess:
         db.delete(sess); db.commit()
     resp = JSONResponse({"ok": True})
-    resp.delete_cookie(COOKIE)
+    resp.delete_cookie(COOKIE, path="/", httponly=True, samesite="lax", secure=cookie_secure())
     return resp
 
 
@@ -749,6 +753,9 @@ def list_products(q: str = "", category: str = "", company: str = "",
 @app.post("/api/products")
 def create_product(data: ProductIn, db: DBSession = Depends(get_db), user=Depends(require_user)):
     require_perm(user, "products_write")
+    if data.unit.strip().lower() not in UNITS:
+        return err(422, "invalid_unit", f"Unit must be one of {', '.join(UNITS)}")
+    data.unit = data.unit.strip().lower()
     validate_sku_free(db, user, data.sku)
     p = Product(business_id=user.business_id, **{**data.model_dump(),
                 "name": data.name.strip(), "sku": data.sku.strip()})
@@ -768,6 +775,9 @@ def get_product_detail(product_id: int, db: DBSession = Depends(get_db),
 def update_product(product_id: int, data: ProductIn, db: DBSession = Depends(get_db),
                    user=Depends(require_user)):
     require_perm(user, "products_write")
+    if data.unit.strip().lower() not in UNITS:
+        return err(422, "invalid_unit", f"Unit must be one of {', '.join(UNITS)}")
+    data.unit = data.unit.strip().lower()
     p = get_product(db, user, product_id)
     validate_sku_free(db, user, data.sku, exclude_id=p.id)
     for key, value in data.model_dump().items():
