@@ -6,30 +6,30 @@
 :root{--bg:oklch(14% .006 260);--panel:oklch(18% .007 260);--raised:oklch(22% .008 260);
 --ink:oklch(93% .008 260);--muted:oklch(74% .01 260);--line:oklch(31% .009 260);
 --amber:oklch(82% .15 80);--red:oklch(72% .16 25);--green:oklch(78% .14 155)}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);
+*{box-sizing:border-box}html,body{max-width:100%;overflow-x:hidden}body{margin:0;background:var(--bg);color:var(--ink);
 font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.5}
 ::selection{background:var(--amber);color:#1a1405}
-main{max-width:1280px;margin:0 auto;padding:20px 16px 72px}
+main{width:100%;max-width:1280px;margin:0 auto;padding:20px 16px 72px}
 .brand{color:var(--amber);font-size:clamp(30px,6vw,46px);letter-spacing:-.03em;margin:6px 0 0;font-weight:800}
 .tag{color:var(--muted);margin:2px 0 16px}
 h2{font-size:21px;letter-spacing:-.02em;margin:26px 0 10px}h3{font-size:16px;margin:18px 0 8px}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0;min-width:0;max-width:100%}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:1px;background:var(--line);
 border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.stat{background:var(--panel);padding:14px}.stat b{display:block;font-size:24px;color:var(--amber);
-font-variant-numeric:tabular-nums}.stat span{color:var(--muted);font-size:13px}
+.stat{background:var(--panel);padding:14px;min-width:0}.stat b{display:block;font-size:clamp(19px,4.5vw,24px);color:var(--amber);
+font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.stat span{color:var(--muted);font-size:13px}
 nav{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}
 button{background:var(--amber);color:#1a1405;border:0;border-radius:999px;padding:9px 16px;
 font:inherit;font-weight:650;cursor:pointer}button:active{transform:translateY(1px)}
 button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:550}
 button.ghost[aria-selected=true]{background:var(--raised);border-color:var(--amber);color:var(--amber)}
 button.small{padding:5px 11px;font-size:13px}
-input,select,textarea{width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);
+input,select,textarea{width:100%;min-width:0;max-width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);
 border-radius:8px;padding:10px;font:inherit;margin:4px 0 12px;caret-color:var(--amber)}
 input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 label{font-size:13px;color:var(--muted)}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0 14px}
-.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:560px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:0 14px}.grid>*{min-width:0}
+.scroll{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch}table{width:100%;border-collapse:collapse;min-width:560px}
 th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
@@ -40,32 +40,34 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .hidden{display:none}.pw{position:relative}.pw input{padding-right:64px}.pw button{position:absolute;right:6px;top:10px;padding:4px 10px;font-size:12px}a{color:var(--amber)}
 a.btn{display:inline-block;background:var(--green);color:#07130c;border-radius:999px;
 padding:6px 14px;font-weight:700;text-decoration:none;font-size:13px}
-.item-row{display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:10px;align-items:end}
-@media(max-width:700px){.item-row{grid-template-columns:1fr 1fr}nav button{flex:1 1 30%}}
+.item-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:end}.item-row>*{min-width:0}
+@media(max-width:700px){.item-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}nav button{flex:1 1 30%;min-width:0}}
 
 /* dashboard */
 .dash-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-.demo-tag{background:var(--amber);color:#1a1405;font-weight:800;border-radius:999px;padding:3px 12px;font-size:13px}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:14px 0}
-.kpi{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
-.kpi b{display:block;font-size:28px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.demo-tag{background:var(--amber);color:#1a1405;font-weight:800;border-radius:999px;padding:3px 12px;font-size:13px;max-width:100%;overflow-wrap:anywhere}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px;margin:14px 0}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0;overflow:hidden}
+.kpi b{display:block;font-size:clamp(20px,5vw,28px);letter-spacing:-.02em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;line-height:1.15}
 .kpi span{color:var(--muted);font-size:13px}.kpi .sub{color:var(--amber);font-size:13px;font-weight:650}
-.dash-grid{display:grid;grid-template-columns:2fr 1fr;gap:12px}
-.dash-grid2{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin:0}
+.dash-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px}
+.dash-grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin:0;min-width:0;max-width:100%;overflow:hidden}
 .card h3{margin:0 0 4px}.card .hint{color:var(--muted);font-size:13px;margin:0 0 10px}
-canvas.chart{width:100%;height:220px;display:block}
-canvas.donut{width:100%;height:200px;display:block}
+canvas.chart{width:100%;max-width:100%;height:220px;display:block}
+canvas.donut{width:100%;max-width:100%;height:200px;display:block}
 .legend{display:flex;gap:16px;font-size:13px;color:var(--muted);flex-wrap:wrap}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
-.rows{list-style:none;margin:0;padding:0}.rows li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
-.rows li:last-child{border-bottom:0}.rows .r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.bar-row{display:grid;grid-template-columns:110px 1fr 84px;gap:10px;align-items:center;padding:7px 0;font-size:14px}
+.rows{list-style:none;margin:0;padding:0}.rows li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);min-width:0}.rows li>span:first-child{min-width:0;overflow-wrap:anywhere}
+.rows li:last-child{border-bottom:0}.rows .r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;flex:0 0 auto}
+.bar-row{display:grid;grid-template-columns:minmax(64px,110px) minmax(32px,1fr) auto;gap:10px;align-items:center;padding:7px 0;font-size:14px}.bar-row>*{min-width:0;overflow-wrap:anywhere}.bar-row .r{white-space:nowrap;font-variant-numeric:tabular-nums}
 .bar-track{background:var(--raised);border-radius:999px;height:12px;overflow:hidden}
 .bar-fill{background:var(--amber);height:100%;border-radius:999px}
 .bar-fill.lime{background:#bfff00}
 .alert-bad{color:var(--red);font-weight:700}.alert-warn{color:var(--amber);font-weight:700}
-@media(max-width:900px){.dash-grid,.dash-grid2{grid-template-columns:1fr}main{max-width:1120px}}
+@media(max-width:900px){.dash-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){main{padding:16px 12px 56px}.card,.kpi,.panel{padding:13px}.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.bar-row{grid-template-columns:minmax(56px,84px) minmax(24px,1fr) auto;gap:8px;font-size:13px}canvas.chart{height:190px}canvas.donut{height:180px}.legend{gap:8px 12px}}
+@media(max-width:340px){.kpis{grid-template-columns:minmax(0,1fr)}}
 @media print{nav,#auth,button{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head><body><main>
@@ -284,6 +286,12 @@ const $=id=>document.getElementById(id);
 let csrf="",me=null,products=[],buyers=[],invoices=[],registering=false;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const inr=n=>"₹"+Number(n||0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+const inrShort=n=>{const v=Number(n||0),a=Math.abs(v),sign=v<0?"-":"";
+ const fmt=(x,s)=>sign+"₹"+(Math.round(x*10)/10).toString().replace(/\.0$/,"")+s;
+ if(a>=1e7)return fmt(a/1e7,"Cr");if(a>=1e5)return fmt(a/1e5,"L");
+ if(a>=1e3)return fmt(a/1e3,"K");
+ return sign+"₹"+a.toLocaleString("en-IN",{maximumFractionDigits:Number.isInteger(a)?0:2});};
+const moneyShort=(v,cls="r")=>`<span class="${cls}" title="${esc(inr(v))}">${esc(inrShort(v))}</span>`;
 const num=n=>Number(n||0).toLocaleString("en-IN");
 async function api(path,opts={}){
   const r=await fetch(path,{method:opts.method||"GET",credentials:"same-origin",
@@ -386,17 +394,17 @@ const DEMO={today_sales:"48250",today_collection:"31900",pending_payments_total:
   {created_at:"",product_name:"Amul Butter",kind:"transfer_out",location:"godown",qty_delta:-300,ref:""}]};
 function dashHTML(d){
  const maxCo=Math.max(1,...(d.company_stock||[]).map(c=>Number(c.value)));
- const kpi=(v,l,sub)=>`<div class="kpi"><b>${esc(v)}</b><span>${esc(l)}</span>${sub?`<div class="sub">${esc(sub)}</div>`:""}</div>`;
+ const kpi=(v,l,sub)=>`<div class="kpi"><b title="${esc(inr(v))}">${esc(inrShort(v))}</b><span>${esc(l)}</span>${sub?`<div class="sub">${esc(sub)}</div>`:""}</div>`;
  const rows=(arr,fn)=>arr&&arr.length?`<ul class="rows">${arr.map(fn).join("")}</ul>`:'<p class="muted">Abhi kuch nahi hai.</p>';
  return `<div class="kpis">
-  ${kpi(inr(d.today_sales||0),"Aaj ki bikri",num(d.total_products)+" products")}
-  ${kpi(inr(d.today_collection),"Aaj collection","")}
-  ${kpi(inr(d.pending_payments_total),"Kul udhaar",num(d.pending_payments_count)+" invoices pending")}
-  ${kpi(inr(d.stock_value),"Stock ki keemat",num(d.total_stock_units)+" pieces")}
+  ${kpi(d.today_sales||0,"Aaj ki bikri",num(d.total_products)+" products")}
+  ${kpi(d.today_collection,"Aaj collection","")}
+  ${kpi(d.pending_payments_total,"Kul udhaar",num(d.pending_payments_count)+" invoices pending")}
+  ${kpi(d.stock_value,"Stock ki keemat",num(d.total_stock_units)+" pieces")}
  </div>
  <div class="dash-grid">
   <div class="card"><h3>Sales trend — pichhle 7 din</h3><p class="hint">Bikri aur collection, roz ka</p>
-   <canvas class="chart trend"></canvas>
+   <canvas class="chart trend" title="7 din bikri ${esc(inr((d.sales_7d||[]).reduce((t,x)=>t+Number(x.sales||0),0)))} · collection ${esc(inr((d.sales_7d||[]).reduce((t,x)=>t+Number(x.collection||0),0)))}"></canvas>
    <div class="legend"><span><span class="dot" style="background:var(--amber)"></span>Bikri</span>
    <span><span class="dot" style="background:#bfff00"></span>Collection</span></div></div>
   <div class="card"><h3>Stock kahan hai</h3><p class="hint">Godown vs dukaan</p>
@@ -408,33 +416,35 @@ function dashHTML(d){
   <div class="card"><h3>Company-wise stock</h3><p class="hint">Keemat ke hisaab se</p>
    ${(d.company_stock||[]).map((c,i)=>`<div class="bar-row"><span>${esc(c.company)}</span>
      <span class="bar-track"><span class="bar-fill${i%2?" lime":""}" style="display:block;width:${Math.round(Number(c.value)/maxCo*100)}%"></span></span>
-     <span class="r">${inr(c.value)}</span></div>`).join("")||'<p class="muted">Abhi stock nahi hai.</p>'}</div>
+     ${moneyShort(c.value)}</div>`).join("")||'<p class="muted">Abhi stock nahi hai.</p>'}</div>
   <div class="card"><h3>Alerts</h3><p class="hint">Expiry ${num(d.expiry_soon_count)} batch · Expired ${num(d.expired_count)} · Low stock ${num(d.low_stock_count)}</p>
    ${rows(d.expiry_alerts,a=>`<li><span>${esc(a.product_name)}<br><span class="muted">Batch ${esc(a.batch_number)} · ${num(a.qty_total)} pcs</span></span>
      <span class="r ${a.days_to_expiry<0?"alert-bad":"alert-warn"}">${a.days_to_expiry<0?"Expired":a.days_to_expiry+" din"}</span></li>`)}
    <h3 style="margin-top:14px">Overdue payment</h3>
    ${rows(d.overdue_invoices,o=>`<li><span>${esc(o.buyer_name)}<br><span class="muted">${esc(o.number)}${o.due_date?" · due "+esc(o.due_date):""}</span></span>
-     <span class="r alert-bad">${inr(o.balance)}</span></li>`)}</div>
+     ${moneyShort(o.balance,"r alert-bad")}</li>`)}</div>
   <div class="card"><h3>Recent activity</h3><p class="hint">Aakhri stock movement</p>
    ${rows((d.recent_transactions||[]).slice(0,7),m=>`<li><span>${esc(m.product_name)}<br>
      <span class="muted">${esc(m.kind)} · ${esc(m.location)}${m.ref?" · "+esc(m.ref):""}</span></span>
      <span class="r">${m.qty_delta>0?"+":""}${num(m.qty_delta)}</span></li>`)}
    <h3 style="margin-top:14px">Top products</h3>
    ${rows(d.top_products,t=>`<li><span>${esc(t.name)}<br><span class="muted">${num(t.qty_pieces)} pcs bika</span></span>
-     <span class="r">${inr(t.sales)}</span></li>`)}
+     ${moneyShort(t.sales)}</li>`)}
    <h3 style="margin-top:14px">Sabse zyada udhaar</h3>
    ${rows(d.top_buyers,t=>`<li><span>${esc(t.name)}<br><span class="muted">${esc(t.shop_name||"")}</span></span>
-     <span class="r">${inr(t.outstanding)}</span></li>`)}</div>
+     ${moneyShort(t.outstanding)}</li>`)}</div>
  </div>`;
 }
 function drawTrend(cv,data){
  if(!cv||!data||!data.length)return;
  const dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
  cv.width=W*dpr;cv.height=H*dpr;const x=cv.getContext("2d");x.scale(dpr,dpr);
- const pad={l:8,r:8,t:14,b:26},iw=W-pad.l-pad.r,ih=H-pad.t-pad.b;
+ const pad={l:54,r:10,t:14,b:26},iw=Math.max(10,W-pad.l-pad.r),ih=H-pad.t-pad.b;
  const max=Math.max(1,...data.flatMap(d=>[Number(d.sales),Number(d.collection)]))*1.15;
  x.strokeStyle="rgba(255,255,255,.12)";x.lineWidth=1;
- for(let i=0;i<=3;i++){const y=pad.t+ih*i/3;x.beginPath();x.moveTo(pad.l,y);x.lineTo(W-pad.r,y);x.stroke();}
+ x.fillStyle="#9aa0aa";x.font="11px system-ui";x.textAlign="right";
+ for(let i=0;i<=3;i++){const y=pad.t+ih*i/3;x.beginPath();x.moveTo(pad.l,y);x.lineTo(W-pad.r,y);x.stroke();
+  x.fillText(inrShort(max/1.15*(1-i/3)),pad.l-6,y+4);}
  const line=(key,color)=>{x.strokeStyle=color;x.lineWidth=2.5;x.beginPath();
    data.forEach((d,i)=>{const px=pad.l+iw*(data.length===1?.5:i/(data.length-1));
      const py=pad.t+ih-(Number(d[key])/max)*ih;i?x.lineTo(px,py):x.moveTo(px,py);});x.stroke();
@@ -451,8 +461,8 @@ function drawDonut(cv,g,sh){
  const arc=(from,frac,color)=>{x.strokeStyle=color;x.lineWidth=26;x.beginPath();
    x.arc(cx,cy,r,from,from+frac*Math.PI*2);x.stroke();};
  arc(-Math.PI/2,g/total,"#e8b33d");arc(-Math.PI/2+g/total*Math.PI*2,sh/total,"#bfff00");
- x.fillStyle="#f2f2f2";x.font="700 24px system-ui";x.textAlign="center";
- x.fillText(num(g+sh),cx,cy+2);x.fillStyle="#9aa0aa";x.font="12px system-ui";
+ x.fillStyle="#f2f2f2";x.font=`700 ${Math.max(16,Math.min(24,W/12))}px system-ui`;x.textAlign="center";
+ x.fillText(inrShort(g+sh).replace("₹",""),cx,cy+2);x.fillStyle="#9aa0aa";x.font="12px system-ui";
  x.fillText("pieces kul",cx,cy+22);
 }
 function renderDash(el,d){el.innerHTML=dashHTML(d);
@@ -712,12 +722,14 @@ async function loadExpiry(){
 // ----- reports -----
 async function loadReports(){
   const r=await api("/api/reports/summary?period="+$("repPeriod").value);
-  const cards=[["Sales",inr(r.sales_total)],["Invoices",num(r.invoice_count)],
-    ["Collection",inr(r.collections_total)],["Profit (sell-purchase)",inr(r.profit)],
-    ["Outstanding",inr(r.outstanding_total)],["Overdue",inr(r.overdue_total)],
-    ["Stock in (pcs)",num(r.stock_in)],["Stock out (pcs)",num(r.stock_out)]];
+  const cards=[["Sales",inrShort(r.sales_total),inr(r.sales_total)],["Invoices",num(r.invoice_count),""],
+    ["Collection",inrShort(r.collections_total),inr(r.collections_total)],
+    ["Profit (sell-purchase)",inrShort(r.profit),inr(r.profit)],
+    ["Outstanding",inrShort(r.outstanding_total),inr(r.outstanding_total)],
+    ["Overdue",inrShort(r.overdue_total),inr(r.overdue_total)],
+    ["Stock in (pcs)",num(r.stock_in),""],["Stock out (pcs)",num(r.stock_out),""]];
   $("reportOut").innerHTML=
-    `<div class="stats">${cards.map(c=>`<div class="stat"><b>${esc(c[1])}</b><span>${esc(c[0])}</span></div>`).join("")}</div>
+    `<div class="stats">${cards.map(c=>`<div class="stat"><b${c[2]?` title="${esc(c[2])}"`:""}>${esc(c[1])}</b><span>${esc(c[0])}</span></div>`).join("")}</div>
      <h3>Sales — daily / weekly / monthly</h3><div class="panel scroll">${table(
        [["Daily"],["Sales",1],["Weekly (Mon se)"],["Sales",1],["Monthly"],["Sales",1]],
        Array.from({length:Math.max(r.sales_daily.length,r.sales_weekly.length,r.sales_monthly.length)},

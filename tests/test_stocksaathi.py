@@ -408,3 +408,15 @@ def test_dashboard_chart_data_and_public_demo(client, auth):
     assert d["expiry_alerts"]
     home = client.get("/").text
     assert "Demo data" in home and "demoBody" in home and "Sales trend" in home
+
+
+def test_dashboard_responsive_and_short_rupees(client, auth):
+    home = client.get("/").text
+    # Responsive grids: minmax(min(...)) + min-width:0 so cards never overflow
+    assert "minmax(min(150px,100%),1fr)" in home
+    assert "minmax(min(280px,100%),1fr)" in home
+    assert "overflow-x:hidden" in home and ".kpi" in home and "min-width:0" in home
+    assert "@media(max-width:560px)" in home
+    # Short Indian rupees with full value in title/tooltip
+    assert "inrShort" in home and '"Cr"' in home and '"L"' in home and '"K"' in home
+    assert 'title="${esc(inr(v))}"' in home and "moneyShort" in home
