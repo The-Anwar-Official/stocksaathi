@@ -420,3 +420,19 @@ def test_dashboard_responsive_and_short_rupees(client, auth):
     # Short Indian rupees with full value in title/tooltip
     assert "inrShort" in home and '"Cr"' in home and '"L"' in home and '"K"' in home
     assert 'title="${esc(inr(v))}"' in home and "moneyShort" in home
+
+
+def test_top_header_and_three_languages(client):
+    home = client.get("/").text
+    # Top header: brand left, language switcher + Log in / Register top-right
+    assert 'class="topbar"' in home and 'class="hdr-brand">StockSaathi' in home
+    assert 'data-lang="en"' in home and 'data-lang="hi"' in home and 'data-lang="roman"' in home
+    assert "English" in home and "हिन्दी" in home and "Roman" in home
+    assert 'id="hdrLogin"' in home and 'id="hdrRegister"' in home
+    assert 'id="hdrUser"' in home and 'id="hdrLogout"' in home  # logged-in state
+    # i18n dictionary covers English / Devanagari Hindi / Roman Hinglish, persisted
+    assert "const I18N=" in home and "आज की बिक्री" in home and "Aaj ki bikri" in home
+    assert "Today's sales" in home and "Maal add karo" in home and "माल" not in home.split("const I18N=")[0]
+    assert 'localStorage.getItem("stocksaathi-lang")' in home
+    assert 'localStorage.setItem("stocksaathi-lang",l)' in home
+    assert 'if(!LANGS.includes(lang))lang="en"' in home  # default English
