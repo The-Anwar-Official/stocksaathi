@@ -17,7 +17,8 @@ from urllib.parse import quote
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+from zoneinfo import ZoneInfo
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session as DBSession
 
@@ -32,6 +33,9 @@ WEB = Path(__file__).resolve().parent.parent / "web" / "index.html"
 COOKIE = "stocksaathi_session"
 ROLES = ("Admin", "Manager", "Staff", "Accounts")
 LOCATIONS = ("godown", "shop")
+PAYMENT_METHODS = ("Cash", "UPI", "Bank", "Cheque", "Other")
+MAX_MONEY = Decimal("9999999999")  # Numeric(12,2) ke andar rahe
+MAX_PIECES = 100_000_000
 UNITS = ("piece", "box", "litre", "ml", "kg", "gram", "dozen", "packet", "bottle", "carton")
 # Server-side permission matrix. Staff = entries/delivery only (no delete,
 # no reports/export, no payments). Accounts = payments/invoices/reports.
@@ -52,13 +56,24 @@ PERMISSIONS = {
 }
 
 
+def today_local():
+    """Business ka 'aaj' India time me. Server UTC par chalta hai, isliye
+    today_local() raat 12 baje ke baad bhi kal ki date deta tha —
+    invoice/dashboard ki date ek din peeche ho jaati thi."""
+    return dt.datetime.now(ZoneInfo("Asia/Kolkata")).date()
+
+
 def err(status, code, message):
     return JSONResponse(status_code=status, content={"error": {"code": code, "message": message}})
 
 
 @app.middleware("http")
 async def guard(request: Request, call_next):
-    if int(request.headers.get("content-length") or 0) > 256_000:
+    try:
+        _clen = int(request.headers.get("content-length") or 0)
+    except ValueError:
+        _clen = 0
+    if _clen > 256_000:
         return err(413, "too_large", "Request too large")
     resp = await call_next(request)
     resp.headers.update({
@@ -98,6 +113,15 @@ _FIELD_LABELS = {
 }
 
 
+from starlette.exceptions import HTTPException as _StarletteHTTP
+
+
+@app.exception_handler(_StarletteHTTP)
+async def starlette_http_handler(_, exc):
+    return err(exc.status_code, "not_found" if exc.status_code == 404 else "http_error",
+               "Yeh page/cheez nahi mili" if exc.status_code == 404 else str(exc.detail))
+
+
 @app.exception_handler(Exception)
 async def unhandled_handler(_, exc: Exception):
     # Kabhi bare "Error 500" na dikhe: takraav (duplicate) par saaf message,
@@ -128,6 +152,8 @@ async def validation_handler(_, exc: RequestValidationError):
         message = "Password must be at least 8 characters"
     elif field == "email":
         message = "Enter a valid email address"
+    elif "required" in str(first.get("msg", "")):
+        message = f"{label} is required — please fill it in"
     elif etype == "missing":
         message = f"{label} is required — please fill it in"
     elif etype == "string_too_short" and ctx.get("min_length") == 1:
@@ -149,7 +175,16 @@ async def validation_handler(_, exc: RequestValidationError):
 
 
 # ---------- schemas ----------
+def _strip_required(v):
+    if isinstance(v, str):
+        v = v.strip()
+        if not v:
+            raise ValueError("required")
+    return v
+
+
 class RegisterIn(BaseModel):
+    _req = field_validator('business_name', 'name', mode='before')(_strip_required)
     business_name: str = Field(min_length=2, max_length=160)
     name: str = Field(min_length=2, max_length=120)
     email: str = Field(min_length=5, max_length=200)
@@ -159,21 +194,23 @@ class RegisterIn(BaseModel):
 
 
 class LoginIn(BaseModel):
-    email: str
-    password: str
+    email: str = Field(max_length=200)
+    password: str = Field(max_length=200)
 
 
 class ProfileIn(BaseModel):
+    _req = field_validator('name', mode='before')(_strip_required)
     name: str = Field(min_length=2, max_length=160)
     phone: str = Field(default="", max_length=32)
     address: str = Field(default="", max_length=400)
     city: str = Field(default="", max_length=100)
     gst: str = Field(default="", max_length=20)
     timezone: str = Field(default="Asia/Kolkata", max_length=64)
-    expiry_alert_days: list[int] | None = None
+    expiry_alert_days: list[int] | None = Field(default=None, max_length=10)
 
 
 class TeamMemberIn(BaseModel):
+    _req = field_validator('name', mode='before')(_strip_required)
     name: str = Field(min_length=2, max_length=120)
     email: str = Field(min_length=5, max_length=200)
     password: str = Field(min_length=8, max_length=200)
@@ -187,6 +224,7 @@ class TeamPatchIn(BaseModel):
 
 
 class ProductIn(BaseModel):
+    _req = field_validator('name', 'sku', mode='before')(_strip_required)
     name: str = Field(min_length=1, max_length=200)
     sku: str = Field(min_length=1, max_length=80)
     category: str = Field(default="", max_length=100)
@@ -194,45 +232,48 @@ class ProductIn(BaseModel):
     barcode: str = Field(default="", max_length=80)
     unit: str = Field(default="piece", max_length=40)
     pieces_per_box: int = Field(default=1, ge=1, le=100000)
-    purchase_price: Decimal = Field(default=Decimal("0"), ge=0)
-    selling_price: Decimal = Field(default=Decimal("0"), ge=0)
-    low_stock_threshold: int = Field(default=10, ge=0)
+    purchase_price: Decimal = Field(default=Decimal("0"), ge=0, le=MAX_MONEY)
+    selling_price: Decimal = Field(default=Decimal("0"), ge=0, le=MAX_MONEY)
+    low_stock_threshold: int = Field(default=10, ge=0, le=MAX_PIECES)
     supplier: str = Field(default="", max_length=160)
 
 
 class StockAddIn(BaseModel):
+    _req = field_validator('batch_number', mode='before')(_strip_required)
     product_id: int
     batch_number: str = Field(min_length=1, max_length=80)
     mfg_date: dt.date | None = None
     expiry_date: dt.date | None = None
-    qty: Decimal = Field(gt=0)
+    qty: Decimal = Field(gt=0, le=MAX_PIECES)
     unit_type: str = "pieces"  # pieces|boxes
     location: str = "godown"
-    purchase_price: Decimal | None = Field(default=None, ge=0)
+    purchase_price: Decimal | None = Field(default=None, ge=0, le=MAX_MONEY)
     note: str = Field(default="", max_length=1000)
 
 
 class TransferIn(BaseModel):
     product_id: int
     batch_id: int | None = None
-    qty: int = Field(gt=0)  # pieces
+    qty: int = Field(gt=0, le=MAX_PIECES)  # pieces
     from_location: str = "godown"
     to_location: str = "shop"
     note: str = Field(default="", max_length=1000)
 
 
 class AdjustmentIn(BaseModel):
+    _req = field_validator('reason', mode='before')(_strip_required)
     batch_id: int
-    qty: int = Field(gt=0)  # pieces removed
+    qty: int = Field(gt=0, le=MAX_PIECES)  # pieces removed
     location: str = "godown"
     kind: str = "damaged"  # damaged|expired|other
     reason: str = Field(min_length=3, max_length=1000)  # mandatory
 
 
 class SchemeIn(BaseModel):
+    _req = field_validator('note', mode='before')(_strip_required)
     product_id: int
     batch_id: int | None = None
-    qty: int = Field(gt=0)  # free pieces
+    qty: int = Field(gt=0, le=MAX_PIECES)  # free pieces
     direction: str  # in|out
     location: str = "godown"
     note: str = Field(min_length=3, max_length=1000)  # scheme note, mandatory
@@ -240,23 +281,25 @@ class SchemeIn(BaseModel):
 
 
 class ClaimIn(BaseModel):
+    _req = field_validator('company', mode='before')(_strip_required)
     company: str = Field(min_length=1, max_length=160)
     product_id: int | None = None
     batch_id: int | None = None
     batch_number: str = Field(default="", max_length=80)
-    qty: int = Field(default=0, ge=0)
-    amount: Decimal = Field(default=Decimal("0"), ge=0)
+    qty: int = Field(default=0, ge=0, le=MAX_PIECES)
+    amount: Decimal = Field(default=Decimal("0"), ge=0, le=MAX_MONEY)
     status: str = "Pending"
     note: str = Field(default="", max_length=1000)
 
 
 class ClaimPatchIn(BaseModel):
     status: str | None = None
-    amount: Decimal | None = Field(default=None, ge=0)
+    amount: Decimal | None = Field(default=None, ge=0, le=MAX_MONEY)
     note: str | None = Field(default=None, max_length=1000)
 
 
 class BuyerIn(BaseModel):
+    _req = field_validator('name', mode='before')(_strip_required)
     name: str = Field(min_length=1, max_length=160)
     shop_name: str = Field(default="", max_length=200)
     mobile: str = Field(default="", max_length=32)
@@ -270,9 +313,9 @@ class BuyerIn(BaseModel):
 
 class InvoiceItemIn(BaseModel):
     product_id: int
-    qty: Decimal = Field(gt=0)
+    qty: Decimal = Field(gt=0, le=MAX_PIECES)
     unit_type: str = "pieces"  # pieces|boxes
-    rate: Decimal | None = Field(default=None, ge=0)  # per input unit; default selling price
+    rate: Decimal | None = Field(default=None, ge=0, le=MAX_MONEY)  # per input unit; default selling price
 
 
 class InvoiceIn(BaseModel):
@@ -280,21 +323,21 @@ class InvoiceIn(BaseModel):
     invoice_date: dt.date | None = None
     due_date: dt.date | None = None
     items: list[InvoiceItemIn] = Field(min_length=1, max_length=100)
-    received: Decimal = Field(default=Decimal("0"), ge=0)
-    payment_method: str = "Cash"
+    received: Decimal = Field(default=Decimal("0"), ge=0, le=MAX_MONEY)
+    payment_method: str = Field(default="Cash", max_length=40)
     note: str = Field(default="", max_length=1000)
 
 
 class PaymentIn(BaseModel):
     invoice_id: int
-    amount: Decimal = Field(gt=0)
+    amount: Decimal = Field(gt=0, le=MAX_MONEY)
     payment_date: dt.date | None = None
-    method: str = "Cash"
+    method: str = Field(default="Cash", max_length=40)
     note: str = Field(default="", max_length=1000)
 
 
 class ReminderSentIn(BaseModel):
-    kind: str = "due"
+    kind: str = Field(default="due", max_length=20)
 
 
 class PasswordResetRequestIn(BaseModel):
@@ -309,6 +352,37 @@ class PasswordResetConfirmIn(BaseModel):
 
 class AdminPasswordResetIn(BaseModel):
     password: str = Field(min_length=8, max_length=200)
+
+
+class ProductPatchIn(BaseModel):
+    """PATCH matlab sirf bheje hue field badlo — baaki reset nahi honge."""
+    _req = field_validator('name', 'sku', mode='before')(
+        lambda v: _strip_required(v) if v is not None else v)
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    sku: str | None = Field(default=None, min_length=1, max_length=80)
+    category: str | None = Field(default=None, max_length=100)
+    company: str | None = Field(default=None, max_length=120)
+    barcode: str | None = Field(default=None, max_length=80)
+    unit: str | None = Field(default=None, max_length=40)
+    pieces_per_box: int | None = Field(default=None, ge=1, le=100000)
+    purchase_price: Decimal | None = Field(default=None, ge=0, le=MAX_MONEY)
+    selling_price: Decimal | None = Field(default=None, ge=0, le=MAX_MONEY)
+    low_stock_threshold: int | None = Field(default=None, ge=0, le=MAX_PIECES)
+    supplier: str | None = Field(default=None, max_length=160)
+
+
+class BuyerPatchIn(BaseModel):
+    _req = field_validator('name', mode='before')(
+        lambda v: _strip_required(v) if v is not None else v)
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+    shop_name: str | None = Field(default=None, max_length=200)
+    mobile: str | None = Field(default=None, max_length=32)
+    whatsapp: str | None = Field(default=None, max_length=32)
+    email: str | None = Field(default=None, max_length=200)
+    address: str | None = Field(default=None, max_length=400)
+    city: str | None = Field(default=None, max_length=100)
+    gst: str | None = Field(default=None, max_length=20)
+    payment_terms_days: int | None = Field(default=None, ge=0, le=365)
 
 
 # ---------- auth helpers ----------
@@ -367,6 +441,19 @@ def audit(db, user, action, entity="", entity_id=None, details=""):
     db.add(AuditLog(business_id=user.business_id, user_id=user.id, user_name=user.name,
                     action=action, entity=entity, entity_id=entity_id,
                     details=str(details)[:2000]))
+
+
+def rate_check(db, bucket, limit, window_seconds):
+    """Sirf check, hit record nahi karta."""
+    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=window_seconds)
+    count = db.scalar(select(func.count()).select_from(AuthRateHit).where(
+        AuthRateHit.bucket == bucket, AuthRateHit.created_at >= cutoff)) or 0
+    return count >= limit
+
+
+def rate_record(db, bucket):
+    db.add(AuthRateHit(bucket=bucket, created_at=dt.datetime.now(dt.timezone.utc)))
+    db.commit()
 
 
 def rate_limited(db, bucket, limit, window_seconds):
@@ -483,12 +570,12 @@ def product_batches(db, user, product_id):
 
 
 def is_expired(batch, today=None):
-    return bool(batch.expiry_date and batch.expiry_date < (today or dt.date.today()))
+    return bool(batch.expiry_date and batch.expiry_date < (today or today_local()))
 
 
 def fefo_batches(db, user, product_id, today=None):
     """Non-expired batches with stock, earliest expiry first (FEFO)."""
-    today = today or dt.date.today()
+    today = today or today_local()
     batches = [b for b in product_batches(db, user, product_id)
                if b.qty_total > 0 and not is_expired(b, today)]
     batches.sort(key=lambda b: (b.expiry_date is None, b.expiry_date or dt.date.max, b.id))
@@ -505,6 +592,8 @@ def to_pieces(product, qty, unit_type):
     pieces = Decimal(qty) * (product.pieces_per_box if unit_type == "boxes" else 1)
     if pieces != int(pieces) or pieces <= 0:
         raise _Http(422, "invalid_qty", "Quantity must convert to whole pieces")
+    if pieces > MAX_PIECES:
+        raise _Http(422, "invalid_qty", "Quantity bahut zyada hai — sahi number likhein")
     return int(pieces)
 
 
@@ -517,7 +606,7 @@ def move(db, user, product_id, batch_id, kind, location, delta, reason="", ref="
 def deduct_fefo(db, user, product, pieces, kind="sale", ref="", today=None):
     """Deduct pieces FEFO (shop first, then godown, per batch).
     Returns purchase cost of the deducted stock. Caller checks availability."""
-    today = today or dt.date.today()
+    today = today or today_local()
     remaining, cost = pieces, Decimal("0")
     for batch in fefo_batches(db, user, product.id, today):
         if remaining <= 0:
@@ -539,7 +628,7 @@ def deduct_fefo(db, user, product, pieces, kind="sale", ref="", today=None):
 
 # ---------- serializers ----------
 def batch_out(b, today=None):
-    today = today or dt.date.today()
+    today = today or today_local()
     days = (b.expiry_date - today).days if b.expiry_date else None
     return {"id": b.id, "product_id": b.product_id,
             "product_name": b.product.name if b.product else "",
@@ -569,7 +658,8 @@ def product_out(db, user, p):
             "low_stock_threshold": p.low_stock_threshold, "supplier": p.supplier,
             "archived": p.archived, "qty_godown": godown, "qty_shop": shop,
             "qty_total": total, "stock_value": money(value),
-            "low_stock": total <= p.low_stock_threshold,
+            "low_stock": sum(b.qty_total for b in batches
+                             if not is_expired(b)) <= p.low_stock_threshold,
             "nearest_expiry": nearest.isoformat() if nearest else None,
             "batches": [batch_out(b) for b in sorted(
                 batches, key=lambda x: (x.expiry_date is None, x.expiry_date or dt.date.max))]}
@@ -581,7 +671,7 @@ def invoice_received(db, invoice_id):
 
 
 def invoice_status(total, received, due_date, today=None):
-    today = today or dt.date.today()
+    today = today or today_local()
     if Decimal(total) - Decimal(received) <= 0:
         return "Paid"
     if due_date and due_date < today:
@@ -602,7 +692,7 @@ def invoice_out(db, inv, detail=False):
            "total": money(inv.total), "received": money(received),
            "balance": money(balance),
            "status": invoice_status(inv.total, received, inv.due_date),
-           "is_overdue": bool(balance > 0 and inv.due_date < dt.date.today()),
+           "is_overdue": bool(balance > 0 and inv.due_date < today_local()),
            "note": inv.note}
     if detail:
         out["items"] = [{"id": i.id, "product_id": i.product_id,
@@ -617,7 +707,9 @@ def invoice_out(db, inv, detail=False):
 
 
 def payment_out(p):
-    return {"id": p.id, "invoice_id": p.invoice_id, "buyer_id": p.buyer_id,
+    return {"id": p.id, "invoice_id": p.invoice_id,
+            "invoice_number": p.invoice.number if p.invoice else "",
+            "buyer_id": p.buyer_id,
             "amount": money(p.amount), "payment_date": p.payment_date.isoformat(),
             "method": p.method, "note": p.note}
 
@@ -681,11 +773,14 @@ def register(data: RegisterIn, request: Request, db: DBSession = Depends(get_db)
 
 @app.post("/api/auth/login")
 def login(data: LoginIn, request: Request, db: DBSession = Depends(get_db)):
-    if rate_limited(db, f"login:{client_ip(request)}", 60, 300) or \
-            rate_limited(db, f"login-email:{data.email.strip().lower()}", 10, 300):
+    email_key = data.email.strip().lower()
+    if rate_check(db, f"login:{client_ip(request)}", 60, 300) or \
+            rate_check(db, f"login-email:{email_key}", 10, 300):
         return err(429, "rate_limited", "Too many login attempts, wait 5 minutes")
-    user = db.scalar(select(User).where(User.email == data.email.strip().lower()))
+    user = db.scalar(select(User).where(User.email == email_key))
     if not user or user.is_active is False or not verify_password(data.password, user.password_hash):
+        rate_record(db, f"login:{client_ip(request)}")
+        rate_record(db, f"login-email:{email_key}")
         return err(401, "bad_credentials", "Email or password is wrong")
     return start_session(db, user)
 
@@ -712,9 +807,13 @@ def me(user=Depends(require_user)):
 @app.patch("/api/settings")
 def update_profile(data: ProfileIn, db: DBSession = Depends(get_db), user=Depends(require_user)):
     require_perm(user, "settings")
+    try:
+        ZoneInfo(data.timezone)
+    except Exception:
+        return err(422, "invalid_timezone", "Timezone sahi nahi hai")
     b = user.business
-    b.name, b.phone, b.address = data.name.strip(), data.phone, data.address
-    b.city, b.gst, b.timezone = data.city, data.gst, data.timezone
+    b.name, b.phone, b.address = data.name.strip(), data.phone.strip(), data.address.strip()
+    b.city, b.gst, b.timezone = data.city.strip(), data.gst.strip(), data.timezone
     if data.expiry_alert_days is not None:
         days = sorted({d for d in data.expiry_alert_days if 0 <= d <= 3650}, reverse=True)
         if not days:
@@ -771,7 +870,9 @@ def patch_team(member_id: int, data: TeamPatchIn, db: DBSession = Depends(get_db
         if member.id == user.id and not data.is_active:
             return err(422, "self_deactivate", "You cannot deactivate yourself")
         member.is_active = data.is_active
-    if data.name:
+    if data.name is not None:
+        if len(data.name.strip()) < 2:
+            return err(422, "invalid_name", "Name must be at least 2 characters")
         member.name = data.name.strip()
     audit(db, user, "team_update", "user", member.id,
           f"role={member.role} active={member.is_active}")
@@ -824,7 +925,7 @@ def backup_export(db: DBSession = Depends(get_db), user=Depends(require_user)):
     }
     audit(db, user, "backup_export", "business", bid, "JSON backup downloaded")
     db.commit()
-    stamp = dt.date.today().isoformat()
+    stamp = today_local().isoformat()
     return Response(json.dumps(payload, ensure_ascii=False, indent=1),
                     media_type="application/json",
                     headers={"Content-Disposition":
@@ -925,10 +1026,13 @@ def password_reset_confirm(data: PasswordResetConfirmIn, request: Request,
 # ---------- dashboard ----------
 @app.get("/api/dashboard")
 def dashboard(db: DBSession = Depends(get_db), user=Depends(require_user)):
-    today = dt.date.today()
-    products = list(db.scalars(select(Product).where(
-        Product.business_id == user.business_id, Product.archived.is_(False))))
-    batches = list(db.scalars(select(Batch).where(Batch.business_id == user.business_id)))
+    today = today_local()
+    all_products = list(db.scalars(select(Product).where(
+        Product.business_id == user.business_id)))
+    products = [p for p in all_products if not p.archived]
+    _active_ids = {p.id for p in products}
+    batches = [b for b in db.scalars(select(Batch).where(
+        Batch.business_id == user.business_id)) if b.product_id in _active_ids]
     total_units = sum(b.qty_total for b in batches)
     stock_value = sum(Decimal(b.qty_total) * Decimal(b.purchase_price or 0) for b in batches)
     expiry_soon = [b for b in batches if b.qty_total > 0 and b.expiry_date
@@ -949,12 +1053,13 @@ def dashboard(db: DBSession = Depends(get_db), user=Depends(require_user)):
         Payment.business_id == user.business_id, Payment.payment_date == today)) or 0)
     qty_by_product = defaultdict(int)
     for b in batches:
-        qty_by_product[b.product_id] += b.qty_total
+        if not is_expired(b, today):  # expired stock bik nahi sakta, low-stock me na gine
+            qty_by_product[b.product_id] += b.qty_total
     low_stock = [p for p in products if qty_by_product[p.id] <= p.low_stock_threshold]
     recent = list(db.scalars(select(StockMovement).where(
         StockMovement.business_id == user.business_id)
         .order_by(StockMovement.id.desc()).limit(15)))
-    names = {p.id: p.name for p in products}
+    names = {p.id: p.name for p in all_products}  # archived ka naam bhi history me dikhe
     # ---- chart data (real DB) ----
     today_sales = sum((Decimal(i.total) for i in invoices if i.invoice_date == today), Decimal("0"))
     payments = list(db.scalars(select(Payment).where(Payment.business_id == user.business_id)))
@@ -966,7 +1071,7 @@ def dashboard(db: DBSession = Depends(get_db), user=Depends(require_user)):
             "sales": money(sum((Decimal(i.total) for i in invoices if i.invoice_date == day), Decimal("0"))),
             "collection": money(sum((Decimal(p.amount) for p in payments if p.payment_date == day), Decimal("0"))),
         })
-    prod_by_id = {p.id: p for p in products}
+    prod_by_id = {p.id: p for p in all_products}
     company_map = defaultdict(lambda: {"units": 0, "value": Decimal("0")})
     godown_units = sum(b.qty_godown or 0 for b in batches)
     shop_units = sum(b.qty_shop or 0 for b in batches)
@@ -1063,9 +1168,10 @@ def list_products(q: str = "", category: str = "", company: str = "",
     query = select(Product).where(Product.business_id == user.business_id,
                                   Product.archived.is_(archived))
     if q:
-        like = f"%{q}%"
-        query = query.where(or_(Product.name.ilike(like), Product.sku.ilike(like),
-                                Product.barcode.ilike(like), Product.company.ilike(like)))
+        like = "%" + q[:100].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        query = query.where(or_(Product.name.ilike(like, escape="\\"), Product.sku.ilike(like, escape="\\"),
+                                Product.barcode.ilike(like, escape="\\"),
+                                Product.company.ilike(like, escape="\\")))
     if category:
         query = query.where(Product.category == category)
     if company:
@@ -1076,6 +1182,19 @@ def list_products(q: str = "", category: str = "", company: str = "",
     return {"total": len(items), "items": items}
 
 
+def validate_barcode_free(db, user, barcode, exclude_id=None):
+    barcode = (barcode or "").strip()
+    if not barcode:
+        return
+    q = select(Product).where(Product.business_id == user.business_id,
+                              Product.barcode == barcode)
+    if exclude_id:
+        q = q.where(Product.id != exclude_id)
+    if db.scalar(q):
+        raise _Http(409, "barcode_taken",
+                    "Yeh barcode pehle se kisi product par hai — dobara add mat karein")
+
+
 @app.post("/api/products")
 def create_product(data: ProductIn, db: DBSession = Depends(get_db), user=Depends(require_user)):
     require_perm(user, "products_write")
@@ -1083,6 +1202,7 @@ def create_product(data: ProductIn, db: DBSession = Depends(get_db), user=Depend
         return err(422, "invalid_unit", f"Unit must be one of {', '.join(UNITS)}")
     data.unit = data.unit.strip().lower()
     validate_sku_free(db, user, data.sku)
+    validate_barcode_free(db, user, data.barcode)
     p = Product(business_id=user.business_id, **{**data.model_dump(),
                 "name": data.name.strip(), "sku": data.sku.strip()})
     db.add(p); db.flush()
@@ -1098,15 +1218,20 @@ def get_product_detail(product_id: int, db: DBSession = Depends(get_db),
 
 
 @app.patch("/api/products/{product_id}")
-def update_product(product_id: int, data: ProductIn, db: DBSession = Depends(get_db),
+def update_product(product_id: int, data: ProductPatchIn, db: DBSession = Depends(get_db),
                    user=Depends(require_user)):
     require_perm(user, "products_write")
-    if data.unit.strip().lower() not in UNITS:
-        return err(422, "invalid_unit", f"Unit must be one of {', '.join(UNITS)}")
-    data.unit = data.unit.strip().lower()
     p = get_product(db, user, product_id)
-    validate_sku_free(db, user, data.sku, exclude_id=p.id)
-    for key, value in data.model_dump().items():
+    changes = data.model_dump(exclude_unset=True)
+    if "unit" in changes:
+        if (changes["unit"] or "").strip().lower() not in UNITS:
+            return err(422, "invalid_unit", f"Unit must be one of {', '.join(UNITS)}")
+        changes["unit"] = changes["unit"].strip().lower()
+    if "sku" in changes:
+        validate_sku_free(db, user, changes["sku"], exclude_id=p.id)
+    if "barcode" in changes:
+        validate_barcode_free(db, user, changes["barcode"], exclude_id=p.id)
+    for key, value in changes.items():
         setattr(p, key, value.strip() if isinstance(value, str) else value)
     audit(db, user, "product_update", "product", p.id, f"{p.sku} {p.name}")
     db.commit()
@@ -1124,6 +1249,17 @@ def archive_product(product_id: int, db: DBSession = Depends(get_db),
     return product_out(db, user, p)
 
 
+@app.post("/api/products/{product_id}/unarchive")
+def unarchive_product(product_id: int, db: DBSession = Depends(get_db),
+                      user=Depends(require_user)):
+    require_perm(user, "delete")
+    p = get_product(db, user, product_id)
+    p.archived = False
+    audit(db, user, "product_unarchive", "product", p.id, p.sku)
+    db.commit()
+    return product_out(db, user, p)
+
+
 @app.delete("/api/products/{product_id}")
 def delete_product(product_id: int, db: DBSession = Depends(get_db),
                    user=Depends(require_user)):
@@ -1134,14 +1270,15 @@ def delete_product(product_id: int, db: DBSession = Depends(get_db),
 @app.get("/api/batches")
 def list_batches(expiring_days: int | None = None, expired_only: bool = False,
                  db: DBSession = Depends(get_db), user=Depends(require_user)):
-    today = dt.date.today()
+    today = today_local()
     batches = list(db.scalars(select(Batch).where(Batch.business_id == user.business_id)))
     batches = [b for b in batches if b.qty_total > 0]
     if expired_only:
         batches = [b for b in batches if is_expired(b, today)]
     if expiring_days is not None:
+        days = max(0, min(3650, expiring_days))
         batches = [b for b in batches if b.expiry_date
-                   and today <= b.expiry_date <= today + dt.timedelta(days=expiring_days)]
+                   and today <= b.expiry_date <= today + dt.timedelta(days=days)]
     batches.sort(key=lambda b: (b.expiry_date is None, b.expiry_date or dt.date.max, b.id))
     return {"total": len(batches), "items": [batch_out(b, today) for b in batches]}
 
@@ -1153,12 +1290,18 @@ def add_stock(data: StockAddIn, db: DBSession = Depends(get_db), user=Depends(re
     require_perm(user, "stock_write")
     if data.location not in LOCATIONS:
         return err(422, "invalid_location", "Location must be godown or shop")
+    if data.mfg_date and data.expiry_date and data.mfg_date > data.expiry_date:
+        return err(422, "invalid_dates", "Mfg date expiry date se pehle honi chahiye")
+    if data.mfg_date and data.mfg_date > today_local():
+        return err(422, "invalid_dates", "Mfg date aaj se aage ki nahi ho sakti")
     product = get_product(db, user, data.product_id, include_archived=False)
     pieces = to_pieces(product, data.qty, data.unit_type)
-    batch = db.scalar(select(Batch).where(
+    _bq = select(Batch).where(
         Batch.business_id == user.business_id, Batch.product_id == product.id,
-        Batch.batch_number == data.batch_number.strip(),
-        Batch.expiry_date == data.expiry_date))
+        Batch.batch_number == data.batch_number.strip())
+    _bq = _bq.where(Batch.expiry_date.is_(None) if data.expiry_date is None
+                    else Batch.expiry_date == data.expiry_date)
+    batch = db.scalar(_bq)
     if batch is None:
         batch = Batch(business_id=user.business_id, product_id=product.id,
                       batch_number=data.batch_number.strip(), mfg_date=data.mfg_date,
@@ -1194,9 +1337,13 @@ def transfer_stock(data: TransferIn, db: DBSession = Depends(get_db),
         batches = [get_batch(db, user, data.batch_id)]
         if batches[0].product_id != product.id:
             return err(422, "batch_product_mismatch", "Batch belongs to another product")
+        if data.to_location == "shop" and is_expired(batches[0]):
+            return err(422, "expired_stock",
+                       "Expired batch dukaan par nahi bhejna — adjustment/claim karein")
     else:
         batches = [b for b in product_batches(db, user, product.id)
-                   if getattr(b, f"qty_{data.from_location}") > 0]
+                   if getattr(b, f"qty_{data.from_location}") > 0
+                   and not (data.to_location == "shop" and is_expired(b))]
         batches.sort(key=lambda b: (b.expiry_date is None, b.expiry_date or dt.date.max, b.id))
     available = sum(getattr(b, f"qty_{data.from_location}") for b in batches)
     if available < data.qty:
@@ -1259,11 +1406,16 @@ def scheme_stock(data: SchemeIn, db: DBSession = Depends(get_db), user=Depends(r
     product = get_product(db, user, data.product_id, include_archived=False)
     batch = None
     if data.direction == "in":
+        if data.expiry_date and data.expiry_date < today_local():
+            return err(422, "expired_stock", "Expired free goods stock me mat jodein")
         if data.batch_id:
             batch = get_batch(db, user, data.batch_id)
+            if batch.product_id != product.id:
+                return err(422, "batch_product_mismatch",
+                           "Batch kisi aur product ka hai")
         else:
             batch = Batch(business_id=user.business_id, product_id=product.id,
-                          batch_number=f"SCHEME-{dt.date.today():%Y%m%d}",
+                          batch_number=f"SCHEME-{today_local():%Y%m%d}",
                           expiry_date=data.expiry_date, purchase_price=Decimal("0"))
             db.add(batch); db.flush()
         setattr(batch, f"qty_{data.location}",
@@ -1353,8 +1505,12 @@ def create_claim(data: ClaimIn, db: DBSession = Depends(get_db), user=Depends(re
     batch_number = data.batch_number
     if data.product_id:
         get_product(db, user, data.product_id)
+    if data.qty == 0 and data.amount == 0:
+        return err(422, "empty_claim", "Claim me qty ya amount kuch to likhein")
     if data.batch_id:
         batch = get_batch(db, user, data.batch_id)
+        if data.product_id and batch.product_id != data.product_id:
+            return err(422, "batch_product_mismatch", "Batch kisi aur product ka hai")
         batch_number = batch_number or batch.batch_number
     claim = DamageClaim(business_id=user.business_id, created_by=user.id,
                         **{**data.model_dump(), "batch_number": batch_number})
@@ -1389,7 +1545,7 @@ def patch_claim(claim_id: int, data: ClaimPatchIn, db: DBSession = Depends(get_d
 # ---------- expiry alerts ----------
 @app.get("/api/expiry/alerts")
 def expiry_alerts(db: DBSession = Depends(get_db), user=Depends(require_user)):
-    today = dt.date.today()
+    today = today_local()
     thresholds = expiry_days(user.business)  # e.g. [90, 30, 7, 1]
     batches = [b for b in db.scalars(select(Batch).where(
         Batch.business_id == user.business_id)) if b.qty_total > 0 and b.expiry_date]
@@ -1410,7 +1566,8 @@ def expiry_alerts(db: DBSession = Depends(get_db), user=Depends(require_user)):
 
 @app.get("/api/expiry")
 def expiry_list(days: int = 90, db: DBSession = Depends(get_db), user=Depends(require_user)):
-    today = dt.date.today()
+    today = today_local()
+    days = max(0, min(3650, days))
     batches = [b for b in db.scalars(select(Batch).where(
         Batch.business_id == user.business_id))
         if b.qty_total > 0 and b.expiry_date
@@ -1427,19 +1584,33 @@ def list_buyers(q: str = "", archived: bool = False,
     query = select(Buyer).where(Buyer.business_id == user.business_id,
                                 Buyer.archived.is_(archived))
     if q:
-        like = f"%{q}%"
-        query = query.where(or_(Buyer.name.ilike(like), Buyer.shop_name.ilike(like),
-                                Buyer.mobile.ilike(like), Buyer.city.ilike(like)))
+        like = "%" + q[:100].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        query = query.where(or_(Buyer.name.ilike(like, escape="\\"),
+                                Buyer.shop_name.ilike(like, escape="\\"),
+                                Buyer.mobile.ilike(like, escape="\\"),
+                                Buyer.city.ilike(like, escape="\\")))
     items = [buyer_out(db, user, b) for b in db.scalars(query.order_by(Buyer.name))]
     return {"total": len(items), "items": items}
+
+
+def validate_buyer_fields(data):
+    email = (getattr(data, "email", "") or "").strip()
+    if email and not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+        return err(422, "invalid_email", "Buyer ka email sahi likhein ya khali chhodein")
+    for field in ("mobile", "whatsapp"):
+        v = (getattr(data, field, "") or "").strip()
+        if v and not (7 <= len(re.sub(r"\D", "", v)) <= 15):
+            return err(422, "invalid_phone",
+                       f"{field.title()} number sahi likhein (7-15 digit) ya khali chhodein")
+    return None
 
 
 @app.post("/api/buyers")
 def create_buyer(data: BuyerIn, db: DBSession = Depends(get_db), user=Depends(require_user)):
     require_perm(user, "buyers_write")
-    if data.payment_terms_days not in (0, 7, 15, 30, 45, 60, 90):
-        # Common terms are 15/30/45; other values are accepted but noted.
-        pass
+    bad = validate_buyer_fields(data)
+    if bad:
+        return bad
     b = Buyer(business_id=user.business_id,
               **{k: (v.strip() if isinstance(v, str) else v)
                  for k, v in data.model_dump().items()})
@@ -1456,11 +1627,14 @@ def get_buyer_detail(buyer_id: int, db: DBSession = Depends(get_db),
 
 
 @app.patch("/api/buyers/{buyer_id}")
-def update_buyer(buyer_id: int, data: BuyerIn, db: DBSession = Depends(get_db),
+def update_buyer(buyer_id: int, data: BuyerPatchIn, db: DBSession = Depends(get_db),
                  user=Depends(require_user)):
     require_perm(user, "buyers_write")
+    bad = validate_buyer_fields(data)
+    if bad:
+        return bad
     b = get_buyer(db, user, buyer_id)
-    for key, value in data.model_dump().items():
+    for key, value in data.model_dump(exclude_unset=True).items():
         setattr(b, key, value.strip() if isinstance(value, str) else value)
     audit(db, user, "buyer_update", "buyer", b.id, b.name)
     db.commit()
@@ -1474,6 +1648,17 @@ def archive_buyer(buyer_id: int, db: DBSession = Depends(get_db),
     b = get_buyer(db, user, buyer_id)
     b.archived = True
     audit(db, user, "buyer_archive", "buyer", b.id, b.name)
+    db.commit()
+    return buyer_out(db, user, b)
+
+
+@app.post("/api/buyers/{buyer_id}/unarchive")
+def unarchive_buyer(buyer_id: int, db: DBSession = Depends(get_db),
+                    user=Depends(require_user)):
+    require_perm(user, "delete")
+    b = get_buyer(db, user, buyer_id)
+    b.archived = False
+    audit(db, user, "buyer_unarchive", "buyer", b.id, b.name)
     db.commit()
     return buyer_out(db, user, b)
 
@@ -1517,8 +1702,13 @@ def create_invoice(data: InvoiceIn, db: DBSession = Depends(get_db),
     buyer = get_buyer(db, user, data.buyer_id)
     if buyer.archived:
         return err(422, "buyer_archived", "Buyer is archived")
-    invoice_date = data.invoice_date or dt.date.today()
+    if data.payment_method not in PAYMENT_METHODS:
+        return err(422, "invalid_method",
+                   f"Payment method {', '.join(PAYMENT_METHODS)} me se chunein")
+    invoice_date = data.invoice_date or today_local()
     due_date = data.due_date or (invoice_date + dt.timedelta(days=buyer.payment_terms_days))
+    if due_date < invoice_date:
+        return err(422, "invalid_dates", "Due date invoice date se pehle nahi ho sakti")
     # Resolve lines and aggregate demand per product before touching stock.
     lines, demand = [], defaultdict(int)
     for item in data.items:
@@ -1548,6 +1738,9 @@ def create_invoice(data: InvoiceIn, db: DBSession = Depends(get_db),
             return err(422, "insufficient_stock",
                        f"{product.name}: only {available} pieces available, need {pieces}")
     total = sum(line[4] for line in lines)
+    if total <= 0:
+        return err(422, "zero_total",
+                   "Invoice total 0 hai — rate/selling price check karein (free goods scheme me jodein)")
     if data.received > total:
         return err(422, "overpayment", "Received amount is more than invoice total")
     business = lock_business(db, user.business_id) or user.business
@@ -1638,6 +1831,9 @@ Balance due: <b>₹{out['balance']:,.2f}</b></p>
 def record_payment(data: PaymentIn, db: DBSession = Depends(get_db),
                    user=Depends(require_user)):
     require_perm(user, "payments_write")
+    if data.method not in PAYMENT_METHODS:
+        return err(422, "invalid_method",
+                   f"Payment method {', '.join(PAYMENT_METHODS)} me se chunein")
     invoice = get_invoice(db, user, data.invoice_id)
     balance = Decimal(invoice.total) - invoice_received(db, invoice.id)
     if balance <= 0:
@@ -1647,7 +1843,7 @@ def record_payment(data: PaymentIn, db: DBSession = Depends(get_db),
                    f"Amount is more than balance ₹{balance} on {invoice.number}")
     payment = Payment(business_id=user.business_id, invoice_id=invoice.id,
                       buyer_id=invoice.buyer_id, amount=data.amount,
-                      payment_date=data.payment_date or dt.date.today(),
+                      payment_date=data.payment_date or today_local(),
                       method=data.method, note=data.note, created_by=user.id)
     db.add(payment); db.flush()
     audit(db, user, "payment_record", "invoice", invoice.id,
@@ -1695,7 +1891,7 @@ REMINDER_SCHEDULE = (("due-7", -7), ("due-1", -1), ("due", 0), ("overdue", 1))
 def reminder_schedule(db: DBSession = Depends(get_db), user=Depends(require_user)):
     """Reminder schedule for unpaid invoices. WhatsApp is manual
     click-to-send only (wa.me link); nothing is sent automatically."""
-    today = dt.date.today()
+    today = today_local()
     items = []
     invoices = db.scalars(select(Invoice).where(Invoice.business_id == user.business_id)
                           .order_by(Invoice.due_date))
@@ -1771,7 +1967,7 @@ def reminder_history(db: DBSession = Depends(get_db), user=Depends(require_user)
 
 # ---------- reports & CSV export ----------
 def report_range(period, date_from, date_to):
-    today = dt.date.today()
+    today = today_local()
     if date_from or date_to:
         return date_from or dt.date.min, date_to or today
     if period == "daily":
@@ -1789,8 +1985,12 @@ def reports_summary(period: str = "monthly", date_from: dt.date | None = None,
                     date_to: dt.date | None = None,
                     db: DBSession = Depends(get_db), user=Depends(require_user)):
     require_perm(user, "reports")
+    if period not in ("daily", "weekly", "monthly", "all"):
+        return err(422, "invalid_period", "Period daily/weekly/monthly/all me se chunein")
+    if date_from and date_to and date_from > date_to:
+        return err(422, "invalid_dates", "date_from date_to se pehle hona chahiye")
     start, end = report_range(period, date_from, date_to)
-    today = dt.date.today()
+    today = today_local()
     invoices = [i for i in db.scalars(select(Invoice).where(
         Invoice.business_id == user.business_id))
         if start <= i.invoice_date <= end]
@@ -1881,7 +2081,10 @@ def csv_response(filename, header, rows):
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(header)
-    writer.writerows(rows)
+    for row in rows:
+        writer.writerow([
+            ("'" + v) if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r")
+            else v for v in row])
     return Response(buf.getvalue(), media_type="text/csv",
                     headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
@@ -1889,7 +2092,7 @@ def csv_response(filename, header, rows):
 @app.get("/api/reports/export/{kind}.csv")
 def export_csv(kind: str, db: DBSession = Depends(get_db), user=Depends(require_user)):
     require_perm(user, "reports")
-    today = dt.date.today()
+    today = today_local()
     if kind == "products":
         rows = []
         for p in db.scalars(select(Product).where(
