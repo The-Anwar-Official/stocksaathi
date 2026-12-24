@@ -6,9 +6,18 @@ from .models import Base
 
 
 def normalize_database_url(url):
-    """Accept provider URLs as-is (Neon/Supabase give postgresql://...)."""
+    """Neon/Supabase URL -> SQLAlchemy + psycopg3, SSL required."""
+    from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
     if url.startswith("postgres://"):
         url = "postgresql://" + url[len("postgres://"):]
+    if url.startswith("postgresql://"):
+        url = "postgresql+psycopg://" + url[len("postgresql://"):]
+    if url.startswith("postgresql+psycopg://"):
+        parts = urlparse(url)
+        q = [(k, v) for k, v in parse_qsl(parts.query) if k != "channel_binding"]
+        if "neon.tech" in (parts.hostname or "") and not any(k == "sslmode" for k, _ in q):
+            q.append(("sslmode", "require"))
+        url = urlunparse(parts._replace(query=urlencode(q)))
     return url
 
 

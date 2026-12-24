@@ -35,9 +35,9 @@ def test_sqlite_fallback_uses_tmp_on_vercel(monkeypatch):
 
 def test_postgres_url_normalization():
     assert normalize_database_url("postgres://u:p@host/db") == \
-        "postgresql://u:p@host/db"
-    assert normalize_database_url("postgresql://u:p@host/db") == \
-        "postgresql://u:p@host/db"
+        "postgresql+psycopg://u:p@host/db"
+    assert normalize_database_url("postgresql+psycopg://u:p@host/db") == \
+        "postgresql+psycopg://u:p@host/db"
 
 
 def test_cookie_secure_accepts_1_true_yes(monkeypatch):
@@ -47,3 +47,11 @@ def test_cookie_secure_accepts_1_true_yes(monkeypatch):
         assert cookie_secure() is True
     monkeypatch.setenv("COOKIE_SECURE", "0")
     assert cookie_secure() is False
+
+
+def test_neon_url_normalization():
+    from app.db import normalize_database_url
+    u = normalize_database_url("postgresql://u:p@ep-x.neon.tech/db?sslmode=require&channel_binding=require")
+    assert u.startswith("postgresql+psycopg://")
+    assert "channel_binding" not in u and "sslmode=require" in u
+    assert "sslmode=require" in normalize_database_url("postgres://u:p@ep-x.neon.tech/db")
