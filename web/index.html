@@ -1,0 +1,650 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StockSaathi — stock, expiry, delivery aur payment</title>
+<style>
+:root{--bg:oklch(14% .006 260);--panel:oklch(18% .007 260);--raised:oklch(22% .008 260);
+--ink:oklch(93% .008 260);--muted:oklch(74% .01 260);--line:oklch(31% .009 260);
+--amber:oklch(82% .15 80);--red:oklch(72% .16 25);--green:oklch(78% .14 155)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);
+font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.5}
+::selection{background:var(--amber);color:#1a1405}
+main{max-width:1120px;margin:0 auto;padding:20px 16px 72px}
+.brand{color:var(--amber);font-size:clamp(30px,6vw,46px);letter-spacing:-.03em;margin:6px 0 0;font-weight:800}
+.tag{color:var(--muted);margin:2px 0 16px}
+h2{font-size:21px;letter-spacing:-.02em;margin:26px 0 10px}h3{font-size:16px;margin:18px 0 8px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);
+border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.stat{background:var(--panel);padding:14px}.stat b{display:block;font-size:24px;color:var(--amber);
+font-variant-numeric:tabular-nums}.stat span{color:var(--muted);font-size:13px}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}
+button{background:var(--amber);color:#1a1405;border:0;border-radius:999px;padding:9px 16px;
+font:inherit;font-weight:650;cursor:pointer}button:active{transform:translateY(1px)}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:550}
+button.ghost[aria-selected=true]{background:var(--raised);border-color:var(--amber);color:var(--amber)}
+button.small{padding:5px 11px;font-size:13px}
+input,select,textarea{width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);
+border-radius:8px;padding:10px;font:inherit;margin:4px 0 12px;caret-color:var(--amber)}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+label{font-size:13px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0 14px}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:560px}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;border:1px solid var(--line)}
+.b-warn{color:var(--amber);border-color:var(--amber)}.b-bad{color:var(--red);border-color:var(--red)}
+.b-good{color:var(--green);border-color:var(--green)}
+.err{color:var(--red);min-height:1.2em}.ok{color:var(--green)}.muted{color:var(--muted)}
+.hidden{display:none}a{color:var(--amber)}
+a.btn{display:inline-block;background:var(--green);color:#07130c;border-radius:999px;
+padding:6px 14px;font-weight:700;text-decoration:none;font-size:13px}
+.item-row{display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:10px;align-items:end}
+@media(max-width:700px){.item-row{grid-template-columns:1fr 1fr}nav button{flex:1 1 30%}}
+@media print{nav,#auth,button{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style></head><body><main>
+<h1 class="brand">StockSaathi</h1>
+<p class="tag">Godown + shop stock, batch expiry alerts, delivery invoice, buyer payment aur WhatsApp reminder — ek hi jagah.</p>
+
+<section id="auth" class="panel">
+<h2 id="authTitle" style="margin-top:0">Log in</h2><p class="err" id="authErr"></p>
+<div id="regFields" class="hidden">
+<label>Business / firm name<input id="rBiz" autocomplete="organization"></label>
+<label>Your name<input id="rName" autocomplete="name"></label>
+<label>Phone<input id="rPhone" autocomplete="tel"></label></div>
+<label>Email<input id="aEmail" type="email" autocomplete="email"></label>
+<label>Password<input id="aPass" type="password" autocomplete="current-password"></label>
+<button id="authBtn">Log in</button>
+<button class="ghost" id="authToggle">New here? Register</button>
+</section>
+
+<div id="app" class="hidden">
+<p class="muted" id="who"></p>
+<nav role="tablist" id="nav">
+<button class="ghost" data-view="dash" aria-selected="true">Dashboard</button>
+<button class="ghost" data-view="products" aria-selected="false">Products &amp; Batches</button>
+<button class="ghost" data-view="stock" aria-selected="false">Stock</button>
+<button class="ghost" data-view="buyers" aria-selected="false">Buyers</button>
+<button class="ghost" data-view="sales" aria-selected="false">Sales / Delivery</button>
+<button class="ghost" data-view="payments" aria-selected="false">Payments &amp; Reminders</button>
+<button class="ghost" data-view="expiry" aria-selected="false">Expiry Alerts</button>
+<button class="ghost" data-view="reports" aria-selected="false">Reports</button>
+<button class="ghost" data-view="team" aria-selected="false">Team</button>
+<button class="ghost" data-view="settings" aria-selected="false">Settings</button>
+<button class="ghost" data-view="audit" aria-selected="false">Audit</button>
+<button class="ghost" id="logout">Log out</button></nav>
+<p class="err" id="appErr"></p><p class="ok" id="appOk"></p>
+
+<section id="view-dash">
+<div class="stats" id="stats"></div>
+<h2>Low stock — order karna hai</h2><div class="panel scroll" id="dashLow"></div>
+<h2>Recent stock transactions</h2><div class="panel scroll" id="dashRecent"></div>
+</section>
+
+<section id="view-products" class="hidden">
+<div class="panel"><h2 style="margin-top:0" id="productFormTitle">New product</h2>
+<input type="hidden" id="pId"><div class="grid">
+<label>Name *<input id="pName"></label><label>SKU *<input id="pSku"></label>
+<label>Category<input id="pCategory" placeholder="Biscuits, Soap, Atta..."></label>
+<label>Company / brand<input id="pCompany"></label>
+<label>Barcode<input id="pBarcode"></label><label>Unit<input id="pUnit" value="piece"></label>
+<label>Pieces per box<input id="pPpb" type="number" min="1" value="1"></label>
+<label>Purchase price ₹/piece<input id="pPurchase" type="number" step="0.01" min="0" value="0"></label>
+<label>Selling price ₹/piece<input id="pSelling" type="number" step="0.01" min="0" value="0"></label>
+<label>Low stock threshold (pieces)<input id="pLow" type="number" min="0" value="10"></label>
+<label>Supplier<input id="pSupplier"></label></div>
+<button id="productSave">Save product</button>
+<button class="ghost" id="productClear">Clear</button></div>
+<label>Search product / SKU / barcode<input id="productQ"></label>
+<div class="panel scroll" id="productList"></div>
+</section>
+
+<section id="view-stock" class="hidden">
+<div class="panel"><h2 style="margin-top:0">Stock add karein (purchase entry)</h2><div class="grid">
+<label>Product<select id="sProduct"></select></label>
+<label>Batch number *<input id="sBatch"></label>
+<label>Mfg date<input id="sMfg" type="date"></label>
+<label>Expiry date<input id="sExpiry" type="date"></label>
+<label>Qty<input id="sQty" type="number" step="any" min="0" value="1"></label>
+<label>Qty type<select id="sUnit"><option value="pieces">Pieces</option><option value="boxes">Boxes</option></select></label>
+<label>Location<select id="sLoc"><option value="godown">Godown</option><option value="shop">Shop</option></select></label>
+<label>Purchase price ₹/piece<input id="sPrice" type="number" step="0.01" min="0"></label>
+<label>Note<input id="sNote"></label></div>
+<button id="stockAdd">Add stock</button></div>
+
+<div class="panel"><h2 style="margin-top:0">Godown ↔ Shop transfer</h2><div class="grid">
+<label>Product<select id="tProduct"></select></label>
+<label>Qty (pieces)<input id="tQty" type="number" min="1" value="1"></label>
+<label>From<select id="tFrom"><option value="godown">Godown</option><option value="shop">Shop</option></select></label>
+<label>To<select id="tTo"><option value="shop">Shop</option><option value="godown">Godown</option></select></label>
+<label>Note<input id="tNote"></label></div>
+<button id="transferBtn">Transfer (FEFO batch pehle)</button></div>
+
+<div class="panel"><h2 style="margin-top:0">Damaged / expired adjustment</h2><div class="grid">
+<label>Batch<select id="adjBatch"></select></label>
+<label>Qty remove (pieces)<input id="adjQty" type="number" min="1" value="1"></label>
+<label>Location<select id="adjLoc"><option value="godown">Godown</option><option value="shop">Shop</option></select></label>
+<label>Kind<select id="adjKind"><option value="damaged">Damaged</option><option value="expired">Expired</option><option value="other">Other</option></select></label>
+<label>Reason * (zaroori hai)<input id="adjReason" placeholder="Packet phata hua mila"></label></div>
+<button id="adjustBtn">Adjustment save karein</button></div>
+
+<div class="panel"><h2 style="margin-top:0">Scheme / free goods</h2><div class="grid">
+<label>Product<select id="schProduct"></select></label>
+<label>Free qty (pieces)<input id="schQty" type="number" min="1" value="1"></label>
+<label>Direction<select id="schDir"><option value="in">Company se free aaya (in)</option><option value="out">Buyer ko free diya (out)</option></select></label>
+<label>Location<select id="schLoc"><option value="godown">Godown</option><option value="shop">Shop</option></select></label>
+<label>Scheme note *<input id="schNote" placeholder="10+1 scheme"></label></div>
+<button id="schemeBtn">Scheme record karein</button>
+<div class="scroll" id="schemeList"></div></div>
+
+<div class="panel"><h2 style="margin-top:0">Damage claim (company ko)</h2><div class="grid">
+<label>Company *<input id="cCompany"></label>
+<label>Product<select id="cProduct"></select></label>
+<label>Batch number<input id="cBatch"></label>
+<label>Qty<input id="cQty" type="number" min="0" value="0"></label>
+<label>Claim amount ₹<input id="cAmount" type="number" step="0.01" min="0" value="0"></label>
+<label>Status<select id="cStatus"><option>Pending</option><option>Approved</option><option>Rejected</option><option>Paid</option></select></label>
+<label>Note<input id="cNote"></label></div>
+<button id="claimBtn">Claim record karein</button>
+<div class="scroll" id="claimList"></div></div>
+
+<h2>Stock in / out history (ledger)</h2>
+<div class="panel scroll" id="stockHistory"></div>
+</section>
+
+<section id="view-buyers" class="hidden">
+<div class="panel"><h2 style="margin-top:0" id="buyerFormTitle">New buyer</h2>
+<input type="hidden" id="bId"><div class="grid">
+<label>Name *<input id="bName"></label><label>Shop / company<input id="bShop"></label>
+<label>Mobile<input id="bMobile"></label><label>WhatsApp<input id="bWhatsapp"></label>
+<label>Email<input id="bEmail" type="email"></label><label>Address<input id="bAddress"></label>
+<label>City<input id="bCity"></label><label>GST<input id="bGst"></label>
+<label>Payment terms (days)<select id="bTerms"><option>15</option><option>30</option><option>45</option><option>7</option><option>0</option></select></label></div>
+<button id="buyerSave">Save buyer</button>
+<button class="ghost" id="buyerClear">Clear</button></div>
+<label>Search buyer<input id="buyerQ"></label>
+<div class="panel scroll" id="buyerList"></div>
+<div id="buyerDetail"></div>
+</section>
+
+<section id="view-sales" class="hidden">
+<div class="panel"><h2 style="margin-top:0">New sale / delivery invoice</h2>
+<p class="muted">Stock FEFO se katega (sabse pehle expiry wala batch pehle). Expired stock nahi bikega.</p>
+<div class="grid">
+<label>Buyer<select id="invBuyer"></select></label>
+<label>Invoice date<input id="invDate" type="date"></label>
+<label>Due date (khali = buyer terms se)<input id="invDue" type="date"></label>
+<label>Abhi received ₹<input id="invReceived" type="number" step="0.01" min="0" value="0"></label>
+<label>Payment method<select id="invMethod"><option>Cash</option><option>UPI</option><option>Bank</option><option>Cheque</option><option>Other</option></select></label>
+<label>Note<input id="invNote"></label></div>
+<h3>Items</h3><div id="invItems"></div>
+<button class="ghost" id="invAddItem">+ Item add karein</button>
+<p><b>Total: <span id="invTotal">₹0</span></b></p>
+<button id="invoiceSave">Invoice banayein (stock katega)</button></div>
+<h2>Invoices</h2><div class="panel scroll" id="invoiceList"></div>
+</section>
+
+<section id="view-payments" class="hidden">
+<div class="panel"><h2 style="margin-top:0">Payment record karein</h2><div class="grid">
+<label>Invoice (pending wale)<select id="payInvoice"></select></label>
+<label>Amount ₹<input id="payAmount" type="number" step="0.01" min="0"></label>
+<label>Date<input id="payDate" type="date"></label>
+<label>Method<select id="payMethod"><option>Cash</option><option>UPI</option><option>Bank</option><option>Cheque</option><option>Other</option></select></label>
+<label>Note<input id="payNote"></label></div>
+<button id="paymentSave">Payment save karein</button>
+<p class="muted">Payment yahan sirf record hota hai — paisa collect nahi hota. Cash/UPI buyer se alag se lein.</p></div>
+<h2>Reminder schedule (due-7, due-1, due, overdue)</h2>
+<p class="muted">WhatsApp button dabane se message bhara hua khulega — check karke send aap khud dabayein, phir “Sent mark karein”. Kuch bhi auto-send nahi hota. Invoice paid hote hi reminder band.</p>
+<div class="panel scroll" id="reminderList"></div>
+<h2>Reminder history</h2><div class="panel scroll" id="reminderHistory"></div>
+<h2>Recent payments</h2><div class="panel scroll" id="paymentList"></div>
+</section>
+
+<section id="view-expiry" class="hidden">
+<h2>Expiry alerts</h2><div id="expiryGroups"></div>
+</section>
+
+<section id="view-reports" class="hidden">
+<div class="grid"><label>Period<select id="repPeriod">
+<option value="daily">Daily (aaj)</option><option value="weekly">Weekly (is hafte)</option>
+<option value="monthly" selected>Monthly (is mahine)</option><option value="all">All time</option>
+</select></label></div>
+<button id="reportLoad">Report dekhein</button>
+<p>CSV export:
+<a href="/api/reports/export/products.csv">Products</a> ·
+<a href="/api/reports/export/buyers.csv">Buyers outstanding</a> ·
+<a href="/api/reports/export/sales.csv">Sales</a> ·
+<a href="/api/reports/export/expiry.csv">Expiry</a></p>
+<div id="reportOut"></div>
+</section>
+
+<section id="view-team" class="hidden">
+<div class="panel"><h2 style="margin-top:0">Team member add karein (Admin only)</h2><div class="grid">
+<label>Name<input id="tmName"></label><label>Email<input id="tmEmail" type="email"></label>
+<label>Password (min 8)<input id="tmPass" type="password"></label>
+<label>Role<select id="tmRole"><option>Staff</option><option>Manager</option><option>Accounts</option><option>Admin</option></select></label></div>
+<p class="muted">Staff: entries/delivery only. Accounts: payments/invoices/reports. Manager: sab, team/settings chhod ke. Admin: sab kuch.</p>
+<button id="teamAdd">Member add karein</button></div>
+<div class="panel scroll" id="teamList"></div>
+</section>
+
+<section id="view-settings" class="hidden">
+<div class="panel"><h2 style="margin-top:0">Business profile &amp; settings (Admin only)</h2><div class="grid">
+<label>Business name<input id="setName"></label><label>Phone<input id="setPhone"></label>
+<label>Address<input id="setAddress"></label><label>City<input id="setCity"></label>
+<label>GST<input id="setGst"></label>
+<label>Expiry alert days (comma se)<input id="setExpiryDays" placeholder="90,30,7,1"></label></div>
+<button id="settingsSave">Settings save karein</button></div>
+</section>
+
+<section id="view-audit" class="hidden">
+<h2>Audit log — kisne kya badla</h2><div class="panel scroll" id="auditList"></div>
+</section>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let csrf="",me=null,products=[],buyers=[],invoices=[],registering=false;
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const inr=n=>"₹"+Number(n||0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+const num=n=>Number(n||0).toLocaleString("en-IN");
+async function api(path,opts={}){
+  const r=await fetch(path,{method:opts.method||"GET",
+    headers:{"Content-Type":"application/json","X-CSRF-Token":csrf},
+    body:opts.body?JSON.stringify(opts.body):undefined});
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error((data.error&&data.error.message)||("Error "+r.status));
+  return data;
+}
+function showErr(e){$("appErr").textContent=e.message||e;$("appOk").textContent="";}
+function showOk(m){$("appOk").textContent=m;$("appErr").textContent="";}
+const val=id=>$(id).value.trim();
+const fnum=id=>parseFloat($(id).value)||0;
+const inum=id=>parseInt($(id).value)||0;
+function table(head,rows){return rows.length?
+  `<table><thead><tr>${head.map(h=>`<th${h[1]?' class="num"':""}>${h[0]}</th>`).join("")}</tr></thead>
+   <tbody>${rows.join("")}</tbody></table>`:'<p class="muted">Abhi kuch nahi hai.</p>';}
+function badge(status){const cls=status==="Paid"?"b-good":status==="Overdue"?"b-bad":"b-warn";
+  return `<span class="badge ${cls}">${esc(status)}</span>`;}
+
+// ----- auth -----
+$("authToggle").onclick=()=>{registering=!registering;
+  $("regFields").classList.toggle("hidden",!registering);
+  $("authTitle").textContent=registering?"Register — naya business":"Log in";
+  $("authBtn").textContent=registering?"Register karein":"Log in";
+  $("authToggle").textContent=registering?"Pehle se account hai? Log in":"New here? Register";};
+$("authBtn").onclick=async()=>{try{
+  const body=registering?{business_name:val("rBiz"),name:val("rName"),phone:val("rPhone"),
+    email:val("aEmail"),password:$("aPass").value}
+    :{email:val("aEmail"),password:$("aPass").value};
+  const r=await api(registering?"/api/auth/register":"/api/auth/login",{method:"POST",body});
+  csrf=r.csrf_token;await enter();
+}catch(e){$("authErr").textContent=e.message;}};
+$("logout").onclick=async()=>{try{await api("/api/auth/logout",{method:"POST",body:{}});}catch(e){}
+  location.reload();};
+async function enter(){
+  me=await api("/api/me");csrf=me.csrf_token||csrf;
+  $("auth").classList.add("hidden");$("app").classList.remove("hidden");
+  $("who").textContent=`${me.business.name} · ${me.name} (${me.role})`;
+  fillSettings();await refreshLookups();await loadDash();
+}
+function fillSettings(){const b=me.business;
+  $("setName").value=b.name;$("setPhone").value=b.phone;$("setAddress").value=b.address;
+  $("setCity").value=b.city;$("setGst").value=b.gst;
+  $("setExpiryDays").value=(b.expiry_alert_days||[]).join(",");}
+
+// ----- navigation -----
+document.querySelectorAll("#nav [data-view]").forEach(btn=>btn.onclick=async()=>{
+  document.querySelectorAll("#nav [data-view]").forEach(b=>b.setAttribute("aria-selected","false"));
+  btn.setAttribute("aria-selected","true");
+  const view=btn.dataset.view;
+  document.querySelectorAll("#app > section").forEach(s=>s.classList.add("hidden"));
+  $("view-"+view).classList.remove("hidden");
+  try{await loaders[view]();}catch(e){showErr(e);}
+});
+
+async function refreshLookups(){
+  [products,buyers,invoices]=await Promise.all([
+    api("/api/products").then(r=>r.items),api("/api/buyers").then(r=>r.items),
+    api("/api/invoices").then(r=>r.items)]);
+  const pOpts=products.map(p=>`<option value="${p.id}">${esc(p.name)} (${esc(p.sku)}) — ${num(p.qty_total)} pcs</option>`).join("");
+  ["sProduct","tProduct","schProduct","cProduct"].forEach(id=>$(id).innerHTML=pOpts);
+  $("invBuyer").innerHTML=buyers.map(b=>`<option value="${b.id}">${esc(b.name)}${b.shop_name?" — "+esc(b.shop_name):""} (${b.payment_terms_days} din terms)</option>`).join("");
+  document.querySelectorAll(".inv-product").forEach(s=>{const v=s.value;s.innerHTML=pOpts;if(v)s.value=v;});
+  const batches=await api("/api/batches").then(r=>r.items);
+  $("adjBatch").innerHTML=batches.map(b=>`<option value="${b.id}">${esc(b.product_name)} · batch ${esc(b.batch_number)} · exp ${esc(b.expiry_date||"-")} · godown ${b.qty_godown}/shop ${b.qty_shop}</option>`).join("");
+}
+
+// ----- dashboard -----
+async function loadDash(){
+  const d=await api("/api/dashboard");
+  const cards=[["Total products",num(d.total_products)],["Total stock (pieces)",num(d.total_stock_units)],
+    ["Stock value",inr(d.stock_value)],["Expiry soon (30 din)",num(d.expiry_soon_count)+" batch"],
+    ["Expired",num(d.expired_count)+" batch"],["Pending payment",inr(d.pending_payments_total)],
+    ["Pending invoices",num(d.pending_payments_count)],["Aaj collection",inr(d.today_collection)],
+    ["Due soon (7 din)",num(d.due_soon_count)+" · "+inr(d.due_soon_total)],
+    ["Overdue",num(d.overdue_count)+" · "+inr(d.overdue_total)],
+    ["Low stock products",num(d.low_stock_count)]];
+  $("stats").innerHTML=cards.map(c=>`<div class="stat"><b>${esc(c[1])}</b><span>${esc(c[0])}</span></div>`).join("");
+  $("dashLow").innerHTML=table([["Product"],["SKU"],["Stock",1],["Threshold",1]],
+    d.low_stock.map(p=>`<tr><td>${esc(p.name)}</td><td>${esc(p.sku)}</td>
+      <td class="num"><span class="badge b-warn">${num(p.qty_total)}</span></td>
+      <td class="num">${num(p.low_stock_threshold)}</td></tr>`));
+  $("dashRecent").innerHTML=movementTable(d.recent_transactions);
+}
+function movementTable(rows){return table([["Date"],["Product"],["Batch"],["Type"],["Location"],["Qty",1],["Ref"],["Reason"]],
+  rows.map(m=>`<tr><td>${esc((m.created_at||"").slice(0,10))}</td><td>${esc(m.product_name)}</td>
+   <td>${esc(m.batch_number)}</td><td>${esc(m.kind)}</td><td>${esc(m.location)}</td>
+   <td class="num">${m.qty_delta>0?"+":""}${num(m.qty_delta)}</td><td>${esc(m.ref)}</td>
+   <td>${esc(m.reason)}</td></tr>`));}
+
+// ----- products -----
+async function loadProducts(){
+  const q=encodeURIComponent(val("productQ"));
+  const r=await api("/api/products?q="+q);products=r.items;
+  $("productList").innerHTML=table(
+    [["Product"],["SKU"],["Company"],["Godown",1],["Shop",1],["Total",1],["Value",1],["Nearest expiry"],[""]],
+    r.items.map(p=>`<tr><td><b>${esc(p.name)}</b><br><span class="muted">${esc(p.category)} · ${p.pieces_per_box} pcs/box · sell ${inr(p.selling_price)}</span>
+      ${p.low_stock?' <span class="badge b-warn">Low stock</span>':""}
+      ${p.batches.length?`<br><span class="muted">${p.batches.map(b=>`Batch ${esc(b.batch_number)} exp ${esc(b.expiry_date||"-")} (${num(b.qty_total)} pcs)`).join(" · ")}</span>`:""}</td>
+      <td>${esc(p.sku)}</td><td>${esc(p.company)}</td><td class="num">${num(p.qty_godown)}</td>
+      <td class="num">${num(p.qty_shop)}</td><td class="num"><b>${num(p.qty_total)}</b></td>
+      <td class="num">${inr(p.stock_value)}</td><td>${esc(p.nearest_expiry||"-")}</td>
+      <td><button class="ghost small" onclick="editProduct(${p.id})">Edit</button>
+      <button class="ghost small" onclick="archiveProduct(${p.id})">Archive</button></td></tr>`));
+}
+window.editProduct=id=>{const p=products.find(x=>x.id===id);if(!p)return;
+  $("pId").value=p.id;$("pName").value=p.name;$("pSku").value=p.sku;$("pCategory").value=p.category;
+  $("pCompany").value=p.company;$("pBarcode").value=p.barcode;$("pUnit").value=p.unit;
+  $("pPpb").value=p.pieces_per_box;$("pPurchase").value=p.purchase_price;
+  $("pSelling").value=p.selling_price;$("pLow").value=p.low_stock_threshold;
+  $("pSupplier").value=p.supplier;$("productFormTitle").textContent="Edit product";
+  window.scrollTo({top:0,behavior:"smooth"});};
+window.archiveProduct=async id=>{try{await api(`/api/products/${id}/archive`,{method:"POST",body:{}});
+  showOk("Product archive ho gaya.");await refreshLookups();await loadProducts();}catch(e){showErr(e);}};
+$("productClear").onclick=()=>{$("pId").value="";["pName","pSku","pCategory","pCompany","pBarcode","pSupplier"].forEach(id=>$(id).value="");
+  $("productFormTitle").textContent="New product";};
+$("productSave").onclick=async()=>{try{
+  const body={name:val("pName"),sku:val("pSku"),category:val("pCategory"),company:val("pCompany"),
+    barcode:val("pBarcode"),unit:val("pUnit")||"piece",pieces_per_box:inum("pPpb")||1,
+    purchase_price:fnum("pPurchase"),selling_price:fnum("pSelling"),
+    low_stock_threshold:inum("pLow"),supplier:val("pSupplier")};
+  if($("pId").value)await api("/api/products/"+$("pId").value,{method:"PATCH",body});
+  else await api("/api/products",{method:"POST",body});
+  showOk("Product save ho gaya.");$("productClear").click();
+  await refreshLookups();await loadProducts();}catch(e){showErr(e);}};
+$("productQ").oninput=()=>loadProducts().catch(showErr);
+
+// ----- stock -----
+async function loadStock(){
+  await refreshLookups();
+  const [hist,schemes,claims]=await Promise.all([api("/api/stock/history"),
+    api("/api/stock/schemes"),api("/api/claims")]);
+  $("stockHistory").innerHTML=movementTable(hist.items);
+  $("schemeList").innerHTML="<h3>Scheme records</h3>"+table(
+    [["Date"],["Product"],["Direction"],["Free qty",1],["Note"]],
+    schemes.items.map(s=>`<tr><td>${esc(s.created_at.slice(0,10))}</td><td>${esc(s.product_name)}</td>
+      <td>${esc(s.direction)}</td><td class="num">${num(s.qty)}</td><td>${esc(s.note)}</td></tr>`));
+  $("claimList").innerHTML="<h3>Damage claims</h3>"+table(
+    [["Company"],["Product"],["Batch"],["Qty",1],["Amount",1],["Status"],[""]],
+    claims.items.map(c=>`<tr><td>${esc(c.company)}</td><td>${esc(c.product_name)}</td>
+      <td>${esc(c.batch_number)}</td><td class="num">${num(c.qty)}</td>
+      <td class="num">${inr(c.amount)}</td><td>${badge(c.status==="Paid"?"Paid":c.status==="Rejected"?"Overdue":"Pending")} ${esc(c.status)}</td>
+      <td><select onchange="claimStatus(${c.id},this.value)">
+        ${["Pending","Approved","Rejected","Paid"].map(s=>`<option ${s===c.status?"selected":""}>${s}</option>`).join("")}
+      </select></td></tr>`));
+}
+window.claimStatus=async(id,status)=>{try{await api("/api/claims/"+id,{method:"PATCH",body:{status}});
+  showOk("Claim status update ho gaya.");await loadStock();}catch(e){showErr(e);}};
+$("stockAdd").onclick=async()=>{try{
+  await api("/api/stock/add",{method:"POST",body:{product_id:inum("sProduct"),
+    batch_number:val("sBatch"),mfg_date:$("sMfg").value||null,
+    expiry_date:$("sExpiry").value||null,qty:fnum("sQty"),unit_type:$("sUnit").value,
+    location:$("sLoc").value,
+    purchase_price:$("sPrice").value===""?null:fnum("sPrice"),note:val("sNote")}});
+  showOk("Stock add ho gaya.");await loadStock();}catch(e){showErr(e);}};
+$("transferBtn").onclick=async()=>{try{
+  await api("/api/stock/transfer",{method:"POST",body:{product_id:inum("tProduct"),
+    qty:inum("tQty"),from_location:$("tFrom").value,to_location:$("tTo").value,note:val("tNote")}});
+  showOk("Transfer ho gaya.");await loadStock();}catch(e){showErr(e);}};
+$("adjustBtn").onclick=async()=>{try{
+  await api("/api/stock/adjust",{method:"POST",body:{batch_id:inum("adjBatch"),
+    qty:inum("adjQty"),location:$("adjLoc").value,kind:$("adjKind").value,
+    reason:val("adjReason")}});
+  showOk("Adjustment save ho gaya.");await loadStock();}catch(e){showErr(e);}};
+$("schemeBtn").onclick=async()=>{try{
+  await api("/api/stock/scheme",{method:"POST",body:{product_id:inum("schProduct"),
+    qty:inum("schQty"),direction:$("schDir").value,location:$("schLoc").value,
+    note:val("schNote")}});
+  showOk("Scheme record ho gaya.");await loadStock();}catch(e){showErr(e);}};
+$("claimBtn").onclick=async()=>{try{
+  await api("/api/claims",{method:"POST",body:{company:val("cCompany"),
+    product_id:inum("cProduct")||null,batch_number:val("cBatch"),qty:inum("cQty"),
+    amount:fnum("cAmount"),status:$("cStatus").value,note:val("cNote")}});
+  showOk("Damage claim record ho gaya.");await loadStock();}catch(e){showErr(e);}};
+
+// ----- buyers -----
+async function loadBuyers(){
+  const r=await api("/api/buyers?q="+encodeURIComponent(val("buyerQ")));buyers=r.items;
+  $("buyerList").innerHTML=table(
+    [["Buyer"],["Mobile"],["City"],["Terms"],["Supplied",1],["Received",1],["Outstanding",1],[""]],
+    r.items.map(b=>`<tr><td><b>${esc(b.name)}</b><br><span class="muted">${esc(b.shop_name)}</span></td>
+      <td>${esc(b.mobile)}</td><td>${esc(b.city)}</td><td>${b.payment_terms_days} din</td>
+      <td class="num">${inr(b.total_supplied)}</td><td class="num">${inr(b.total_received)}</td>
+      <td class="num"><b>${inr(b.outstanding)}</b></td>
+      <td><button class="ghost small" onclick="buyerHistory(${b.id})">History</button>
+      <button class="ghost small" onclick="editBuyer(${b.id})">Edit</button>
+      <button class="ghost small" onclick="archiveBuyer(${b.id})">Archive</button></td></tr>`));
+}
+window.editBuyer=id=>{const b=buyers.find(x=>x.id===id);if(!b)return;
+  $("bId").value=b.id;$("bName").value=b.name;$("bShop").value=b.shop_name;
+  $("bMobile").value=b.mobile;$("bWhatsapp").value=b.whatsapp;$("bEmail").value=b.email;
+  $("bAddress").value=b.address;$("bCity").value=b.city;$("bGst").value=b.gst;
+  $("bTerms").value=String(b.payment_terms_days);$("buyerFormTitle").textContent="Edit buyer";
+  window.scrollTo({top:0,behavior:"smooth"});};
+window.archiveBuyer=async id=>{try{await api(`/api/buyers/${id}/archive`,{method:"POST",body:{}});
+  showOk("Buyer archive ho gaya.");await loadBuyers();}catch(e){showErr(e);}};
+window.buyerHistory=async id=>{try{
+  const h=await api(`/api/buyers/${id}/history`);
+  $("buyerDetail").innerHTML=`<div class="panel"><h3 style="margin-top:0">${esc(h.buyer.name)} — history</h3>
+    <p>Supplied ${inr(h.buyer.total_supplied)} · Received ${inr(h.buyer.total_received)} ·
+    <b>Outstanding ${inr(h.buyer.outstanding)}</b></p>`+
+    table([["Date"],["Type"],["Ref"],["Amount",1]],
+      h.transactions.map(t=>`<tr><td>${esc(t.date)}</td><td>${esc(t.type)}</td>
+        <td>${esc(t.ref)}</td><td class="num">${inr(t.amount)}</td></tr>`))+"</div>";
+}catch(e){showErr(e);}};
+$("buyerClear").onclick=()=>{$("bId").value="";
+  ["bName","bShop","bMobile","bWhatsapp","bEmail","bAddress","bCity","bGst"].forEach(id=>$(id).value="");
+  $("buyerFormTitle").textContent="New buyer";};
+$("buyerSave").onclick=async()=>{try{
+  const body={name:val("bName"),shop_name:val("bShop"),mobile:val("bMobile"),
+    whatsapp:val("bWhatsapp"),email:val("bEmail"),address:val("bAddress"),
+    city:val("bCity"),gst:val("bGst"),payment_terms_days:inum("bTerms")};
+  if($("bId").value)await api("/api/buyers/"+$("bId").value,{method:"PATCH",body});
+  else await api("/api/buyers",{method:"POST",body});
+  showOk("Buyer save ho gaya.");$("buyerClear").click();
+  await refreshLookups();await loadBuyers();}catch(e){showErr(e);}};
+$("buyerQ").oninput=()=>loadBuyers().catch(showErr);
+
+// ----- sales -----
+function itemRow(){
+  const div=document.createElement("div");div.className="item-row";
+  div.innerHTML=`<label>Product<select class="inv-product"></select></label>
+    <label>Qty<input class="inv-qty" type="number" step="any" min="0" value="1"></label>
+    <label>Type<select class="inv-unit"><option value="pieces">Pieces</option>
+      <option value="boxes">Boxes</option></select></label>
+    <label>Rate ₹ (per piece/box)<input class="inv-rate" type="number" step="0.01" min="0"></label>
+    <button class="ghost small" type="button">Remove</button>`;
+  div.querySelector("select.inv-product").innerHTML=
+    products.map(p=>`<option value="${p.id}">${esc(p.name)} (${esc(p.sku)}) — ${num(p.qty_total)} pcs</option>`).join("");
+  div.querySelector("button").onclick=()=>{div.remove();calcTotal();};
+  div.querySelectorAll("input,select").forEach(el=>el.oninput=calcTotal);
+  $("invItems").appendChild(div);calcTotal();
+}
+function calcTotal(){let total=0;
+  document.querySelectorAll(".item-row").forEach(row=>{
+    const qty=parseFloat(row.querySelector(".inv-qty").value)||0;
+    let rate=parseFloat(row.querySelector(".inv-rate").value);
+    if(isNaN(rate)){const p=products.find(x=>x.id==row.querySelector(".inv-product").value);
+      rate=p?p.selling_price*(row.querySelector(".inv-unit").value==="boxes"?p.pieces_per_box:1):0;}
+    total+=qty*rate;});
+  $("invTotal").textContent=inr(total);}
+$("invAddItem").onclick=itemRow;
+async function loadSales(){
+  await refreshLookups();
+  if(!$("invItems").children.length)itemRow();
+  const r=await api("/api/invoices");invoices=r.items;
+  $("invoiceList").innerHTML=table(
+    [["Invoice"],["Date"],["Buyer"],["Due"],["Total",1],["Received",1],["Balance",1],["Status"],[""]],
+    r.items.map(i=>`<tr><td><b>${esc(i.number)}</b></td><td>${esc(i.invoice_date)}</td>
+      <td>${esc(i.buyer_name)}<br><span class="muted">${esc(i.shop_name)}</span></td>
+      <td>${esc(i.due_date)}</td><td class="num">${inr(i.total)}</td>
+      <td class="num">${inr(i.received)}</td><td class="num"><b>${inr(i.balance)}</b></td>
+      <td>${badge(i.status)}</td>
+      <td><a href="/api/invoices/${i.id}/print" target="_blank" rel="noopener">Print challan</a></td></tr>`));
+}
+$("invoiceSave").onclick=async()=>{try{
+  const items=[...document.querySelectorAll(".item-row")].map(row=>({
+    product_id:parseInt(row.querySelector(".inv-product").value),
+    qty:parseFloat(row.querySelector(".inv-qty").value)||0,
+    unit_type:row.querySelector(".inv-unit").value,
+    rate:row.querySelector(".inv-rate").value===""?null:
+      parseFloat(row.querySelector(".inv-rate").value)}));
+  const inv=await api("/api/invoices",{method:"POST",body:{
+    buyer_id:inum("invBuyer"),invoice_date:$("invDate").value||null,
+    due_date:$("invDue").value||null,items,received:fnum("invReceived"),
+    payment_method:$("invMethod").value,note:val("invNote")}});
+  showOk(`Invoice ${inv.number} ban gaya — total ${inr(inv.total)}, balance ${inr(inv.balance)}, due ${inv.due_date}.`);
+  $("invItems").innerHTML="";await loadSales();}catch(e){showErr(e);}};
+
+// ----- payments & reminders -----
+async function loadPayments(){
+  const [inv,rem,hist,pays]=await Promise.all([api("/api/invoices"),
+    api("/api/reminders"),api("/api/reminders/history"),api("/api/payments")]);
+  const pending=inv.items.filter(i=>i.balance>0);
+  $("payInvoice").innerHTML=pending.map(i=>
+    `<option value="${i.id}">${esc(i.number)} — ${esc(i.buyer_name)} — balance ${inr(i.balance)} (due ${esc(i.due_date)})</option>`).join("");
+  const due=rem.items.filter(r=>r.state!=="upcoming");
+  const rows=(due.length?due:rem.items);
+  $("reminderList").innerHTML=table(
+    [["Remind on"],["Kind"],["Invoice"],["Buyer"],["Balance",1],["WhatsApp"],[""]],
+    rows.map(r=>`<tr><td>${esc(r.remind_on)}${r.state==="today"?' <span class="badge b-warn">Aaj</span>':""}</td>
+      <td>${esc(r.kind)}</td><td>${esc(r.invoice_number)}<br><span class="muted">due ${esc(r.due_date)}</span></td>
+      <td>${esc(r.buyer_name)}</td><td class="num">${inr(r.balance)}</td>
+      <td>${r.whatsapp_url?`<a class="btn" href="${esc(r.whatsapp_url)}" target="_blank" rel="noopener">WhatsApp bhejein</a>`
+        :'<span class="muted">Number nahi hai</span>'}
+        ${r.last_sent_at?`<br><span class="muted">Last sent ${esc(r.last_sent_at.slice(0,10))}</span>`:""}</td>
+      <td><button class="ghost small" onclick="markSent(${r.invoice_id},'${r.kind}')">Sent mark karein</button></td></tr>`));
+  $("reminderHistory").innerHTML=table([["Date"],["Invoice"],["Buyer"],["Kind"],["Channel"]],
+    hist.items.map(h=>`<tr><td>${esc(h.created_at.slice(0,10))}</td><td>${esc(h.invoice_number)}</td>
+      <td>${esc(h.buyer_name)}</td><td>${esc(h.kind)}</td><td>${esc(h.channel)}</td></tr>`));
+  $("paymentList").innerHTML=table([["Date"],["Invoice ID"],["Amount",1],["Method"],["Note"]],
+    pays.items.map(p=>`<tr><td>${esc(p.payment_date)}</td><td>#${p.invoice_id}</td>
+      <td class="num">${inr(p.amount)}</td><td>${esc(p.method)}</td><td>${esc(p.note)}</td></tr>`));
+}
+window.markSent=async(id,kind)=>{try{
+  await api(`/api/reminders/${id}/sent`,{method:"POST",body:{kind}});
+  showOk("Reminder sent mark ho gaya.");await loadPayments();}catch(e){showErr(e);}};
+$("paymentSave").onclick=async()=>{try{
+  const r=await api("/api/payments",{method:"POST",body:{invoice_id:inum("payInvoice"),
+    amount:fnum("payAmount"),payment_date:$("payDate").value||null,
+    method:$("payMethod").value,note:val("payNote")}});
+  showOk(`Payment save — ${r.invoice.number} balance ab ${inr(r.invoice.balance)} (${r.invoice.status}).`);
+  await loadPayments();}catch(e){showErr(e);}};
+
+// ----- expiry -----
+function batchTable(items){return table(
+  [["Product"],["Batch"],["Expiry"],["Days left",1],["Godown",1],["Shop",1],["Value",1]],
+  items.map(b=>`<tr><td>${esc(b.product_name)}<br><span class="muted">${esc(b.company)} ${esc(b.sku)}</span></td>
+    <td>${esc(b.batch_number)}</td><td>${esc(b.expiry_date||"-")}</td>
+    <td class="num">${b.expired?'<span class="badge b-bad">Expired</span>':num(b.days_to_expiry)}</td>
+    <td class="num">${num(b.qty_godown)}</td><td class="num">${num(b.qty_shop)}</td>
+    <td class="num">${inr(b.stock_value)}</td></tr>`));}
+async function loadExpiry(){
+  const r=await api("/api/expiry/alerts");
+  let html=`<div class="panel"><h3 style="margin-top:0">Expired — bechna band, adjustment/claim karein (${r.expired_count})</h3>
+    <div class="scroll">${batchTable(r.expired)}</div></div>`;
+  for(const g of r.groups)html+=`<div class="panel"><h3 style="margin-top:0">${esc(g.label)} (${g.count})</h3>
+    <div class="scroll">${batchTable(g.items)}</div></div>`;
+  $("expiryGroups").innerHTML=html;
+}
+
+// ----- reports -----
+async function loadReports(){
+  const r=await api("/api/reports/summary?period="+$("repPeriod").value);
+  const cards=[["Sales",inr(r.sales_total)],["Invoices",num(r.invoice_count)],
+    ["Collection",inr(r.collections_total)],["Profit (sell-purchase)",inr(r.profit)],
+    ["Outstanding",inr(r.outstanding_total)],["Overdue",inr(r.overdue_total)],
+    ["Stock in (pcs)",num(r.stock_in)],["Stock out (pcs)",num(r.stock_out)]];
+  $("reportOut").innerHTML=
+    `<div class="stats">${cards.map(c=>`<div class="stat"><b>${esc(c[1])}</b><span>${esc(c[0])}</span></div>`).join("")}</div>
+     <h3>Sales — daily / weekly / monthly</h3><div class="panel scroll">${table(
+       [["Daily"],["Sales",1],["Weekly (Mon se)"],["Sales",1],["Monthly"],["Sales",1]],
+       Array.from({length:Math.max(r.sales_daily.length,r.sales_weekly.length,r.sales_monthly.length)},
+         (_,i)=>{const d=r.sales_daily[i],w=r.sales_weekly[i],m=r.sales_monthly[i];
+           return `<tr><td>${esc(d?d.period:"")}</td><td class="num">${d?inr(d.sales):""}</td>
+             <td>${esc(w?w.period:"")}</td><td class="num">${w?inr(w.sales):""}</td>
+             <td>${esc(m?m.period:"")}</td><td class="num">${m?inr(m.sales):""}</td></tr>`;}))}</div>
+     <h3>Product-wise</h3><div class="panel scroll">${table(
+       [["Product"],["Qty pcs",1],["Sales",1],["Cost",1],["Profit",1]],
+       r.product_wise.map(p=>`<tr><td>${esc(p.product_name)}</td><td class="num">${num(p.qty_pieces)}</td>
+         <td class="num">${inr(p.sales)}</td><td class="num">${inr(p.cost)}</td>
+         <td class="num">${inr(p.profit)}</td></tr>`))}</div>
+     <h3>Buyer-wise</h3><div class="panel scroll">${table(
+       [["Buyer"],["Invoices",1],["Sales",1]],
+       r.buyer_wise.map(b=>`<tr><td>${esc(b.buyer_name)}</td><td class="num">${num(b.invoices)}</td>
+         <td class="num">${inr(b.sales)}</td></tr>`))}</div>
+     <h3>Outstanding / overdue invoices</h3><div class="panel scroll">${table(
+       [["Invoice"],["Buyer"],["Due"],["Balance",1],["Status"]],
+       r.outstanding.map(i=>`<tr><td>${esc(i.number)}</td><td>${esc(i.buyer_name)}</td>
+         <td>${esc(i.due_date)}</td><td class="num">${inr(i.balance)}</td><td>${badge(i.status)}</td></tr>`))}</div>
+     <h3>Expiring (90 din) aur expired</h3><div class="panel scroll">${batchTable([...r.expired,...r.expiring])}</div>`;
+}
+$("reportLoad").onclick=()=>loadReports().catch(showErr);
+
+// ----- team / settings / audit -----
+async function loadTeam(){
+  try{const r=await api("/api/team");
+    $("teamList").innerHTML=table([["Name"],["Email"],["Role"],["Active"],[""]],
+      r.items.map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${esc(u.role)}</td>
+        <td>${u.is_active?"Yes":"No"}</td>
+        <td><select onchange="teamRole(${u.id},this.value)">
+          ${["Admin","Manager","Staff","Accounts"].map(role=>`<option ${role===u.role?"selected":""}>${role}</option>`).join("")}
+          </select>
+          <button class="ghost small" onclick="teamActive(${u.id},${!u.is_active})">${u.is_active?"Deactivate":"Activate"}</button></td></tr>`));
+  }catch(e){$("teamList").innerHTML=`<p class="muted">${esc(e.message)} Team sirf Admin dekh sakta hai.</p>`;}
+}
+window.teamRole=async(id,role)=>{try{await api("/api/team/"+id,{method:"PATCH",body:{role}});
+  showOk("Role update ho gaya.");await loadTeam();}catch(e){showErr(e);}};
+window.teamActive=async(id,is_active)=>{try{await api("/api/team/"+id,{method:"PATCH",body:{is_active}});
+  showOk("Team update ho gaya.");await loadTeam();}catch(e){showErr(e);}};
+$("teamAdd").onclick=async()=>{try{
+  await api("/api/team",{method:"POST",body:{name:val("tmName"),email:val("tmEmail"),
+    password:$("tmPass").value,role:$("tmRole").value}});
+  showOk("Team member add ho gaya.");await loadTeam();}catch(e){showErr(e);}};
+$("settingsSave").onclick=async()=>{try{
+  const days=val("setExpiryDays").split(",").map(s=>parseInt(s)).filter(n=>!isNaN(n));
+  me=await api("/api/settings",{method:"PATCH",body:{name:val("setName"),phone:val("setPhone"),
+    address:val("setAddress"),city:val("setCity"),gst:val("setGst"),
+    expiry_alert_days:days}});
+  $("who").textContent=`${me.business.name} · ${me.name} (${me.role})`;
+  showOk("Settings save ho gayi.");}catch(e){showErr(e);}};
+async function loadAudit(){
+  try{const r=await api("/api/audit");
+    $("auditList").innerHTML=table([["Date"],["User"],["Action"],["Entity"],["Details"]],
+      r.items.map(a=>`<tr><td>${esc(a.created_at.slice(0,16).replace("T"," "))}</td>
+        <td>${esc(a.user_name)}</td><td>${esc(a.action)}</td>
+        <td>${esc(a.entity)} #${a.entity_id??""}</td><td>${esc(a.details)}</td></tr>`));
+  }catch(e){$("auditList").innerHTML=`<p class="muted">${esc(e.message)}</p>`;}
+}
+const loaders={dash:loadDash,products:loadProducts,stock:loadStock,buyers:loadBuyers,
+  sales:loadSales,payments:loadPayments,expiry:loadExpiry,reports:loadReports,
+  team:loadTeam,settings:async()=>fillSettings(),audit:loadAudit};
+// Restore session on reload.
+api("/api/me").then(async m=>{me=m;csrf=m.csrf_token;
+  $("auth").classList.add("hidden");$("app").classList.remove("hidden");
+  $("who").textContent=`${me.business.name} · ${me.name} (${me.role})`;
+  fillSettings();await refreshLookups();await loadDash();}).catch(()=>{});
+</script></body></html>
