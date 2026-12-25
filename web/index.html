@@ -3,12 +3,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StockSaathi — stock, expiry, delivery aur payment</title>
 <style>
-:root{--bg:oklch(14% .006 260);--panel:oklch(18% .007 260);--raised:oklch(22% .008 260);
---ink:oklch(93% .008 260);--muted:oklch(74% .01 260);--line:oklch(31% .009 260);
---amber:oklch(82% .15 80);--red:oklch(72% .16 25);--green:oklch(78% .14 155)}
+:root{--bg:oklch(15% .025 235);--panel:oklch(19% .028 235);--raised:oklch(24% .03 235);--navy:oklch(20% .04 245);--teal:oklch(78% .13 175);--emerald:oklch(72% .15 160);--shadow-md:0 1px 1px rgba(0,0,0,.25),0 3px 3px -1.5px rgba(0,0,0,.25),0 6px 6px -3px rgba(0,0,0,.25),0 12px 12px -6px rgba(0,0,0,.3),0 24px 24px -12px rgba(0,0,0,.35);--shadow-lg:0 2.8px 2.2px rgba(0,0,0,.3),0 6.7px 5.3px rgba(0,0,0,.35),0 12.5px 10px rgba(0,0,0,.4),0 22.3px 17.9px rgba(0,0,0,.45),0 41.8px 33.4px rgba(0,0,0,.5);
+--ink:oklch(94% .01 220);--muted:oklch(75% .02 225);--line:oklch(32% .03 235);
+--amber:oklch(78% .13 175);--red:oklch(72% .16 25);--green:oklch(78% .14 155)}
 *{box-sizing:border-box}html,body{max-width:100%;overflow-x:hidden}body{margin:0;background:var(--bg);color:var(--ink);
 font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.5}
-::selection{background:var(--amber);color:#1a1405}
+::selection{background:var(--amber);color:#04241c}
 main{width:100%;max-width:1280px;margin:0 auto;padding:20px 16px 72px}
 .brand{color:var(--amber);font-size:clamp(30px,6vw,46px);letter-spacing:-.03em;margin:6px 0 0;font-weight:800}
 .tag{color:var(--muted);margin:2px 0 16px}
@@ -19,7 +19,7 @@ border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .stat{background:var(--panel);padding:14px;min-width:0}.stat b{display:block;font-size:clamp(19px,4.5vw,24px);color:var(--amber);
 font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.stat span{color:var(--muted);font-size:13px}
 nav{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}
-button{background:var(--amber);color:#1a1405;border:0;border-radius:999px;padding:9px 16px;
+button{background:var(--amber);color:#04241c;border:0;border-radius:999px;padding:9px 16px;
 font:inherit;font-weight:650;cursor:pointer}button:active{transform:translateY(1px)}
 button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:550}
 button.ghost[aria-selected=true]{background:var(--raised);border-color:var(--amber);color:var(--amber)}
@@ -53,7 +53,7 @@ padding:6px 14px;font-weight:700;text-decoration:none;font-size:13px}
 
 /* dashboard */
 .dash-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-.demo-tag{background:var(--amber);color:#1a1405;font-weight:800;border-radius:999px;padding:3px 12px;font-size:13px;max-width:100%;overflow-wrap:anywhere}
+.demo-tag{background:var(--amber);color:#04241c;font-weight:800;border-radius:999px;padding:3px 12px;font-size:13px;max-width:100%;overflow-wrap:anywhere}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px;margin:14px 0}
 .kpi{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0;overflow:hidden}
 .kpi b{display:block;font-size:clamp(20px,5vw,28px);letter-spacing:-.02em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;line-height:1.15}
@@ -71,7 +71,7 @@ canvas.donut{width:100%;max-width:100%;height:200px;display:block}
 .bar-row{display:grid;grid-template-columns:minmax(64px,110px) minmax(32px,1fr) auto;gap:10px;align-items:center;padding:7px 0;font-size:14px}.bar-row>*{min-width:0;overflow-wrap:anywhere}.bar-row .r{white-space:nowrap;font-variant-numeric:tabular-nums}
 .bar-track{background:var(--raised);border-radius:999px;height:12px;overflow:hidden}
 .bar-fill{background:var(--amber);height:100%;border-radius:999px}
-.bar-fill.lime{background:#bfff00}
+.bar-fill.lime{background:#34d399}
 .alert-bad{color:var(--red);font-weight:700}.alert-warn{color:var(--amber);font-weight:700}
 @media(max-width:900px){.dash-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:560px){main{padding:16px 12px 56px}.card,.kpi,.panel{padding:13px}.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.bar-row{grid-template-columns:minmax(56px,84px) minmax(24px,1fr) auto;gap:8px;font-size:13px}canvas.chart{height:190px}canvas.donut{height:180px}.legend{gap:8px 12px}}
@@ -84,7 +84,7 @@ canvas.donut{width:100%;max-width:100%;height:200px;display:block}
 .hdr-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
 .lang-switch{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
 .lang-switch button{background:transparent;color:var(--muted);border:0;border-radius:0;padding:7px 12px;font-size:13px;font-weight:600}
-.lang-switch button.lang-on{background:var(--amber);color:#1a1405}
+.lang-switch button.lang-on{background:var(--amber);color:#04241c}
 .hdr-who{color:var(--muted);font-size:13px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:560px){.topbar-in{padding:8px 12px;gap:8px}.hdr-brand{font-size:18px;width:100%;margin-right:0}
  .hdr-right{width:100%}.lang-switch button{padding:7px 10px}.hdr-right>button{padding:8px 13px}}
@@ -128,6 +128,77 @@ box-shadow:0 2px 3px -1px rgba(0,0,0,.45),0 0 0 1px rgba(0,0,0,.2),inset 0 1px 0
 #authToggle{width:100%;margin-top:10px;padding:11px;border-color:transparent;color:var(--amber)}
 #authToggle:hover{border-color:var(--line)}
 @media(max-width:560px){#auth{margin:24px auto;padding:28px 20px 22px}}
+
+/* ===== premium SaaS landing + 3D (2026-12-25) ===== */
+.hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:28px;align-items:center;padding:34px 0 10px}
+.hero-eyebrow{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:5px 13px;font-size:13px;color:var(--teal);font-weight:650;background:var(--panel)}
+.hero h1{font-size:clamp(32px,5.4vw,54px);line-height:1.08;letter-spacing:-.03em;margin:16px 0 12px}
+.hero h1 .accent{color:var(--teal)}
+.hero p.lead{color:var(--muted);font-size:clamp(16px,2vw,19px);margin:0 0 22px;max-width:34em}
+.hero-cta{display:flex;gap:10px;flex-wrap:wrap}.hero-cta button{padding:13px 22px;font-size:16px;box-shadow:var(--shadow-md)}
+.hero-points{display:flex;gap:18px;flex-wrap:wrap;margin-top:20px;color:var(--muted);font-size:14px}
+.hero-points span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--emerald);margin-right:7px}
+/* CSS 3D warehouse scene: shelves, boxes, floating cards; damped mouse orbit via JS vars */
+.scene{perspective:1100px;min-height:380px;position:relative}
+.scene-in{position:absolute;inset:0;transform-style:preserve-3d;transform:rotateX(var(--rx,6deg)) rotateY(var(--ry,-10deg))}
+.shelf{position:absolute;left:8%;right:14%;bottom:12%;transform:translateZ(0)}
+.shelf .row{display:flex;gap:10px;align-items:flex-end;padding:0 14px;border-bottom:10px solid oklch(38% .06 55);margin-bottom:26px;position:relative}
+.shelf .row::before,.shelf .row::after{content:"";position:absolute;bottom:-26px;width:8px;height:calc(100% + 26px);background:oklch(30% .03 235)}
+.shelf .row::before{left:0}.shelf .row::after{right:0}
+.box3d{border-radius:6px;background:oklch(72% .09 65);box-shadow:inset -14px 0 0 rgba(0,0,0,.18),inset 0 10px 0 rgba(255,255,255,.14),0 14px 22px rgba(0,0,0,.4);position:relative;flex:0 0 auto}
+.box3d::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:12px;transform:translateX(-50%);background:rgba(120,72,20,.35)}
+.box3d.teal{background:oklch(55% .1 175)}.box3d.navy{background:oklch(34% .05 245)}
+.float-card{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 15px;box-shadow:var(--shadow-lg);min-width:150px}
+.float-card b{display:block;font-size:19px;font-variant-numeric:tabular-nums}
+.float-card span{color:var(--muted);font-size:12.5px}
+.fc1{top:2%;right:0;transform:translateZ(90px)}.fc2{bottom:4%;left:0;transform:translateZ(70px)}
+.fc3{top:38%;right:-2%;transform:translateZ(120px)}
+.float-card .pill{display:inline-block;border-radius:999px;padding:1px 9px;font-size:11.5px;font-weight:700}
+.pill-warn{background:oklch(32% .06 60);color:oklch(85% .13 80)}.pill-good{background:oklch(30% .07 160);color:var(--emerald)}
+.scene-floor{position:absolute;left:2%;right:2%;bottom:4%;height:44px;border-radius:50%;background:radial-gradient(ellipse at center,rgba(45,212,191,.28),transparent 68%)}
+.section{padding:34px 0 6px}.section h2{font-size:clamp(24px,3.4vw,34px);letter-spacing:-.025em;margin:0 0 8px}
+.section .sub{color:var(--muted);margin:0 0 20px;max-width:44em}
+.feat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:14px}
+.feat{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:var(--shadow-md);transition:transform .25s ease,border-color .25s ease}
+.feat:hover{transform:translateY(-4px);border-color:color-mix(in oklch,var(--teal) 55%,var(--line))}
+.feat h3{margin:14px 0 6px;font-size:17px}.feat p{color:var(--muted);margin:0;font-size:14.5px}
+.ficon{width:54px;height:54px;border-radius:15px;display:grid;place-items:center;color:#04241c;background:var(--teal);
+box-shadow:inset 0 2px 0 rgba(255,255,255,.45),inset -8px -8px 14px rgba(0,0,0,.22),0 12px 20px rgba(0,0,0,.4);
+transform:perspective(400px) rotateX(10deg) rotateY(-12deg);transition:transform .3s ease}
+.feat:hover .ficon{transform:perspective(400px) rotateX(0) rotateY(0) translateY(-2px)}
+.ficon svg{width:28px;height:28px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:14px}
+.step{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:var(--shadow-md)}
+.step .n{width:38px;height:38px;border-radius:12px;background:var(--navy);color:var(--teal);display:grid;place-items:center;font-weight:800;font-size:18px;border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 8px 16px rgba(0,0,0,.35)}
+.step h3{margin:12px 0 6px}.step p{color:var(--muted);margin:0;font-size:14.5px}
+.price-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:14px}
+.price{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:var(--shadow-md)}
+.price.hot{border-color:var(--teal);box-shadow:var(--shadow-lg)}
+.price .amt{font-size:30px;font-weight:800;letter-spacing:-.02em;margin:8px 0}
+.price ul{margin:12px 0 18px;padding-left:19px;color:var(--muted)}.price li{margin:6px 0}
+.faq details{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px 18px;margin:10px 0}
+.faq summary{cursor:pointer;font-weight:700}.faq p{color:var(--muted);margin:10px 0 2px}
+.landing-footer{border-top:1px solid var(--line);margin-top:44px;padding:26px 0 8px;color:var(--muted);font-size:14px;display:flex;gap:14px;flex-wrap:wrap;justify-content:space-between}
+.reveal{opacity:0;transform:translateY(16px);transition:opacity .55s ease,transform .55s ease}
+.reveal.in{opacity:1;transform:none}
+/* KPI depth */
+.kpi{box-shadow:var(--shadow-md);transition:transform .22s ease;position:relative}
+.kpi::before{content:"";position:absolute;top:0;left:16px;width:34px;height:3px;border-radius:0 0 4px 4px;background:var(--teal)}
+.kpi:hover{transform:perspective(700px) rotateX(3deg) translateY(-3px)}
+.card,.panel{box-shadow:var(--shadow-md)}
+/* authenticated shell: sidebar on desktop */
+@media(min-width:1000px){
+ #app{display:grid;grid-template-columns:222px minmax(0,1fr);column-gap:22px;align-items:start}
+ #app.hidden{display:none}
+ #who{grid-column:1/-1}
+ #nav{flex-direction:column;flex-wrap:nowrap;position:sticky;top:78px;background:var(--navy);border:1px solid var(--line);border-radius:16px;padding:12px;box-shadow:var(--shadow-md);grid-row:span 30}
+ #nav button{text-align:left;border-radius:11px;padding:10px 13px}
+ #nav button.ghost[aria-selected=true]{background:var(--teal);color:#04241c;border-color:var(--teal);font-weight:750}
+ #appErr,#appOk,#app>section{grid-column:2;min-width:0}
+}
+@media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}.scene{min-height:330px}}
+@media(max-width:560px){.scene{min-height:320px;margin-top:26px}.shelf{left:3%;right:5%}.fc2{left:0;bottom:0}.float-card{min-width:128px;padding:10px 12px}.fc3{right:0}}
+@media(prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none}.scene-in{transform:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head><body>
 <header class="topbar"><div class="topbar-in">
@@ -152,8 +223,39 @@ box-shadow:0 2px 3px -1px rgba(0,0,0,.45),0 0 0 1px rgba(0,0,0,.2),inset 0 1px 0
 <button type="button" class="ghost" id="scanClose">Band karein</button></p>
 </div></div>
 <div id="toasts" aria-live="polite" aria-atomic="false"></div><main>
-<h1 class="brand">StockSaathi</h1>
-<p class="tag">Godown + shop stock, batch expiry alerts, delivery invoice, buyer payment aur WhatsApp reminder — ek hi jagah.</p>
+
+<div id="landing">
+<section class="hero" aria-label="StockSaathi parichay">
+<div>
+<span class="hero-eyebrow">Retailers, wholesalers aur distributors ke liye</span>
+<h1>Stock, expiry, delivery aur payment — <span class="accent">ek hi jagah.</span></h1>
+<p class="lead">Godown aur dukaan ka maal, batch-wise expiry, buyer ka udhaar aur roz ka hisaab. Bina jhanjhat, phone aur computer dono par.</p>
+<div class="hero-cta">
+<button type="button" onclick="gotoAuth(true)">Free shuru karein</button>
+<button type="button" class="ghost" onclick="document.getElementById('demoDash').scrollIntoView({behavior:'smooth'})">Demo dashboard dekhein</button>
+</div>
+<div class="hero-points"><span>Koi setup jhanjhat nahi</span><span>Web aur mobile dono</span><span>English, हिन्दी, Roman</span></div>
+</div>
+<div class="scene" id="heroScene" aria-hidden="true">
+<div class="scene-floor"></div>
+<div class="scene-in" id="sceneIn">
+<div class="shelf">
+<div class="row"><span class="box3d" style="width:64px;height:52px"></span><span class="box3d teal" style="width:48px;height:66px"></span><span class="box3d" style="width:78px;height:46px"></span><span class="box3d navy" style="width:44px;height:58px"></span></div>
+<div class="row"><span class="box3d navy" style="width:52px;height:60px"></span><span class="box3d" style="width:84px;height:50px"></span><span class="box3d teal" style="width:56px;height:70px"></span><span class="box3d" style="width:60px;height:44px"></span></div>
+<div class="row"><span class="box3d" style="width:92px;height:58px"></span><span class="box3d" style="width:66px;height:72px"></span><span class="box3d teal" style="width:50px;height:52px"></span></div>
+</div>
+<div class="float-card fc1"><span class="pill pill-warn">Expiry alert</span><b>12 batch</b><span>30 din me expire honge</span></div>
+<div class="float-card fc2"><span>Stock ki keemat</span><b>₹8.4L</b><span>Godown + dukaan</span></div>
+<div class="float-card fc3"><span class="pill pill-good">Payment mila</span><b>₹52,300</b><span>Aaj ka collection</span></div>
+</div></div>
+</section>
+
+<section class="section" aria-label="Features">
+<h2>Roz ke kaam ke liye bana hai</h2>
+<p class="sub">Badi dukaan, godown aur bahut saare item — jahan hisaab bigadta hai, wahi StockSaathi sambhalta hai.</p>
+<div class="feat-grid"><article class="feat reveal"><span class="ficon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></span><h3>Inventory management</h3><p>Product, SKU, barcode, company aur box-se-piece hisaab. Camera se QR/barcode scan karke stock dhoondho ya bill me jodo.</p></article><article class="feat reveal"><span class="ficon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 14v3M12 20h.01"/></svg></span><h3>Expiry &amp; batch tracking</h3><p>Har batch ki alag expiry. 90/30/7/1 din pehle chetaavni, pehle expire hone wala maal pehle bikta hai, expired maal bik nahi sakta.</p></article><article class="feat reveal"><span class="ficon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg></span><h3>Sales &amp; invoicing</h3><p>Kai item wala bill, stock apne aap kam, kitna mila kitna baki, due date aur print — sab ek jagah.</p></article><article class="feat reveal"><span class="ficon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v10H3zM14 10h4l3 3v4h-7z"/><circle cx="7" cy="19" r="2"/><circle cx="17" cy="19" r="2"/></svg></span><h3>Godown + shop movement</h3><p>Godown aur dukaan ka alag stock, transfer, damage/expired wajah ke saath, scheme/free maal aur damage claim.</p></article><article class="feat reveal"><span class="ficon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h.01M18 12h.01"/></svg></span><h3>Payments &amp; outstanding</h3><p>Buyer ka udhaar, payment terms, due date par ek tap se WhatsApp reminder — manual aur free, koi paid API nahi.</p></article><article class="feat reveal"><span class="ficon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg></span><h3>Reports &amp; audit</h3><p>Bikri, collection, munafa, expiry aur udhaar ki report, CSV download, backup aur har badlaav ka audit record.</p></article></div>
+</section>
+
 
 
 <section id="demoDash" aria-label="Demo dashboard">
@@ -164,6 +266,38 @@ box-shadow:0 2px 3px -1px rgba(0,0,0,.45),0 0 0 1px rgba(0,0,0,.2),inset 0 1px 0
 <p style="margin:16px 0"><button onclick="document.getElementById('auth').scrollIntoView({behavior:'smooth'})">Log in</button>
 <button class="ghost" onclick="document.getElementById('auth').scrollIntoView({behavior:'smooth'});if(!registering)document.getElementById('authToggle').click()">Register — free shuru karein</button></p>
 </section>
+
+<section class="section" aria-label="Kaise kaam karta hai">
+<h2>Teen step me shuru</h2>
+<p class="sub">Pehle demo dekho, phir apna business banao. Koi card ya payment detail nahi chahiye.</p>
+<div class="steps">
+<div class="step reveal"><span class="n">1</span><h3>Account banao</h3><p>Business ka naam, apna naam aur email. Ek minute se kam.</p></div>
+<div class="step reveal"><span class="n">2</span><h3>Product aur stock jodo</h3><p>Batch, expiry, godown ya dukaan — jahan maal hai wahi likho.</p></div>
+<div class="step reveal"><span class="n">3</span><h3>Bill aur hisaab chalao</h3><p>Invoice banao, stock apne aap katega, udhaar aur reminder sambhal jayega.</p></div>
+</div></section>
+
+<section class="section" aria-label="Pricing">
+<h2>Saaf pricing, koi chhupa kharcha nahi</h2>
+<p class="sub">Abhi StockSaathi demo aur shuruaati business ke liye free chal raha hai. Bade setup ki keemat baat karke tay hogi — pehle istemal karke dekho.</p>
+<div class="price-grid">
+<div class="price reveal"><h3>Demo</h3><div class="amt">₹0</div><p class="muted">Dekhne aur samajhne ke liye</p>
+<ul><li>Demo dashboard bina login</li><li>Saare feature ka preview</li><li>Koi card nahi chahiye</li></ul>
+<button type="button" class="ghost" onclick="document.getElementById('demoDash').scrollIntoView({behavior:'smooth'})">Demo dekhein</button></div>
+<div class="price hot reveal"><h3>Business</h3><div class="amt">Baat karke tay</div><p class="muted">Apni dukaan ya godown ke liye</p>
+<ul><li>Apna asli data, login ke saath</li><li>Team ke alag-alag haq</li><li>Report, backup aur audit</li><li>Keemat setup dekh kar, pehle se saaf</li></ul>
+<button type="button" onclick="gotoAuth(true)">Free shuru karein</button></div>
+</div></section>
+
+<section class="section faq" aria-label="Aksar poochhe jaane wale sawaal">
+<h2>Sawaal-jawaab</h2>
+<details><summary>Kya mera data dusre business ko dikhega?</summary><p>Nahi. Har business ka data alag rehta hai, aur team ke har member ko sirf utna hi dikhta hai jitna uska haq hai.</p></details>
+<details><summary>WhatsApp reminder apne aap jata hai?</summary><p>Nahi, reminder ek tap se khulta hai aur aap khud bhejte ho. Isiliye iska koi kharcha nahi hai.</p></details>
+<details><summary>Phone par chalega?</summary><p>Haan, phone aur computer dono par. Camera se barcode scan bhi phone se hota hai.</p></details>
+<details><summary>Keemat kitni hai?</summary><p>Demo free hai. Business setup ki keemat aapke kaam ke hisaab se baat karke tay hogi, pehle se saaf bata kar.</p></details>
+</section>
+<footer class="landing-footer"><span><b style="color:var(--ink)">StockSaathi</b> — stock, expiry, delivery aur payment, ek hi jagah.</span>
+<span>English · हिन्दी · Roman</span></footer>
+</div>
 <section id="auth" class="panel">
 <div class="auth-mark" aria-hidden="true">S</div>
 <h2 id="authTitle">Log in</h2><p class="err" id="authErr"></p>
@@ -431,7 +565,7 @@ function badge(status){const cls=status==="Paid"?"b-good":status==="Overdue"?"b-
 document.querySelectorAll("[data-eye]").forEach(b=>b.onclick=()=>{const i=$(b.dataset.eye);
   i.type=i.type==="password"?"text":"password";b.textContent=i.type==="password"?"Dekhein":"Chhupayein";i.focus();});
 document.addEventListener("focusin",e=>{if(e.target.matches&&e.target.matches('input[type="number"]'))e.target.select();});
-function sessionExpired(){me=null;csrf="";if(typeof updateHeaderAuth==="function")updateHeaderAuth();$("app").classList.add("hidden");$("demoDash").classList.remove("hidden");$("auth").classList.remove("hidden");
+function sessionExpired(){me=null;csrf="";if(typeof updateHeaderAuth==="function")updateHeaderAuth();$("app").classList.add("hidden");$("demoDash").classList.remove("hidden");$("landing").classList.remove("hidden");$("auth").classList.remove("hidden");
   $("aPass").value="";$("aPass2").value="";
   $("authErr").textContent="Session khatm ho gaya — dobara log in karein.";}
 // ----- auth -----
@@ -452,7 +586,7 @@ $("logout").onclick=async()=>{try{await api("/api/auth/logout",{method:"POST",bo
   location.reload();};
 async function enter(){
   me=await api("/api/me");csrf=me.csrf_token||csrf;
-  $("auth").classList.add("hidden");$("demoDash").classList.add("hidden");$("app").classList.remove("hidden");
+  $("auth").classList.add("hidden");$("demoDash").classList.add("hidden");$("landing").classList.add("hidden");$("app").classList.remove("hidden");
   $("who").textContent=`${me.business.name} · ${me.name} (${me.role})`;
   if(typeof updateHeaderAuth==="function")updateHeaderAuth();
   applyRoleNav();fillSettings();await refreshLookups();await loadDash();
@@ -532,11 +666,11 @@ function dashHTML(d){
   <div class="card"><h3>Sales trend — pichhle 7 din</h3><p class="hint">Bikri aur collection, roz ka</p>
    <canvas class="chart trend" title="7 din bikri ${esc(inr((d.sales_7d||[]).reduce((t,x)=>t+Number(x.sales||0),0)))} · collection ${esc(inr((d.sales_7d||[]).reduce((t,x)=>t+Number(x.collection||0),0)))}"></canvas>
    <div class="legend"><span><span class="dot" style="background:var(--amber)"></span>Bikri</span>
-   <span><span class="dot" style="background:#bfff00"></span>Collection</span></div></div>
+   <span><span class="dot" style="background:#34d399"></span>Collection</span></div></div>
   <div class="card"><h3>Stock kahan hai</h3><p class="hint">Godown vs dukaan</p>
    <canvas class="donut"></canvas>
    <div class="legend"><span><span class="dot" style="background:var(--amber)"></span>Godown ${num(d.godown_units)}</span>
-   <span><span class="dot" style="background:#bfff00"></span>Dukaan ${num(d.shop_units)}</span></div></div>
+   <span><span class="dot" style="background:#34d399"></span>Dukaan ${num(d.shop_units)}</span></div></div>
  </div>
  <div class="dash-grid2" style="margin-top:12px">
   <div class="card"><h3>Company-wise stock</h3><p class="hint">Keemat ke hisaab se</p>
@@ -576,7 +710,7 @@ function drawTrend(cv,data){
      const py=pad.t+ih-(Number(d[key])/max)*ih;i?x.lineTo(px,py):x.moveTo(px,py);});x.stroke();
    x.fillStyle=color;data.forEach((d,i)=>{const px=pad.l+iw*(data.length===1?.5:i/(data.length-1));
      const py=pad.t+ih-(Number(d[key])/max)*ih;x.beginPath();x.arc(px,py,3.5,0,7);x.fill();});};
- line("sales","#e8b33d");line("collection","#bfff00");
+ line("sales","#2dd4bf");line("collection","#34d399");
  x.fillStyle="#9aa0aa";x.font="12px system-ui";x.textAlign="center";
  data.forEach((d,i)=>x.fillText((typeof trPhrase==="function"&&trPhrase(d.label))||d.label,pad.l+iw*(data.length===1?.5:i/(data.length-1)),H-8));
 }
@@ -586,7 +720,7 @@ function drawDonut(cv,g,sh){
  const total=Math.max(1,g+sh),cx=W/2,cy=H/2,r=Math.min(W,H)/2-18;
  const arc=(from,frac,color)=>{x.strokeStyle=color;x.lineWidth=26;x.beginPath();
    x.arc(cx,cy,r,from,from+frac*Math.PI*2);x.stroke();};
- arc(-Math.PI/2,g/total,"#e8b33d");arc(-Math.PI/2+g/total*Math.PI*2,sh/total,"#bfff00");
+ arc(-Math.PI/2,g/total,"#2dd4bf");arc(-Math.PI/2+g/total*Math.PI*2,sh/total,"#34d399");
  x.fillStyle="#f2f2f2";x.font=`700 ${Math.max(16,Math.min(24,W/12))}px system-ui`;x.textAlign="center";
  x.fillText(inrShort(g+sh).replace("₹",""),cx,cy+2);x.fillStyle="#9aa0aa";x.font="12px system-ui";
  x.fillText((typeof trPhrase==="function"&&trPhrase("pieces kul"))||"pieces kul",cx,cy+22);
@@ -1404,6 +1538,16 @@ const I18N={
 "Buyer wapas aa gaya.":["Buyer restored.","खरीदार वापस आ गया।","Buyer wapas aa gaya."],
 "Buyer ka naam likhein":["Enter the buyer name","खरीदार का नाम लिखें","Buyer ka naam likhein"],
 "Scheme note likhein":["Enter the scheme note","स्कीम नोट लिखें","Scheme note likhein"],
+
+"Retailers, wholesalers aur distributors ke liye":["For retailers, wholesalers and distributors","रिटेलर, थोक विक्रेता और वितरकों के लिए","Retailers, wholesalers aur distributors ke liye"],
+"Stock, expiry, delivery aur payment —":["Stock, expiry, delivery and payments —","स्टॉक, एक्सपायरी, डिलीवरी और पेमेंट —","Stock, expiry, delivery aur payment —"],
+"ek hi jagah.":["in one place.","एक ही जगह।","ek hi jagah."],
+"Free shuru karein":["Start free","मुफ़्त शुरू करें","Free shuru karein"],
+"Demo dashboard dekhein":["See the demo dashboard","डेमो डैशबोर्ड देखें","Demo dashboard dekho"],
+"Roz ke kaam ke liye bana hai":["Built for everyday work","रोज़ के काम के लिए बना है","Roz ke kaam ke liye bana hai"],
+"Teen step me shuru":["Start in three steps","तीन कदम में शुरू","Teen step me shuru"],
+"Saaf pricing, koi chhupa kharcha nahi":["Clear pricing, no hidden charges","साफ़ कीमत, कोई छिपा खर्च नहीं","Saaf pricing, koi chhupa kharcha nahi"],
+"Sawaal-jawaab":["Questions and answers","सवाल-जवाब","Sawaal-jawaab"],
 "Business ka naam likhein":["Enter the business name","बिज़नेस का नाम लिखें","Business ka naam likhein"]
 };
 const LANGS=["en","hi","roman"];
@@ -1544,7 +1688,7 @@ applyLang(true);updateHeaderAuth();
 
 // Restore session on reload.
 api("/api/me").then(async m=>{me=m;csrf=m.csrf_token;
-  $("auth").classList.add("hidden");$("demoDash").classList.add("hidden");$("app").classList.remove("hidden");
+  $("auth").classList.add("hidden");$("demoDash").classList.add("hidden");$("landing").classList.add("hidden");$("app").classList.remove("hidden");
   $("who").textContent=`${me.business.name} · ${me.name} (${me.role})`;
   if(typeof updateHeaderAuth==="function")updateHeaderAuth();
   applyRoleNav();fillSettings();await refreshLookups();await loadDash();}).catch(()=>{});
@@ -1557,4 +1701,23 @@ api("/api/me").then(async m=>{me=m;csrf=m.csrf_token;
     headers:{"Content-Type":"application/json"},body:JSON.stringify({token:rt,password:pw,confirm_password:pw})});
     const d=await r.json();alert(r.ok?"Password badal gaya. Ab login karein.":((d.error||{}).message||"Reset nahi hua"));
     }catch(e){alert("Reset nahi hua, dobara try karein.");}})();
+
+// Landing 3D: damped mouse orbit (MengTo add-mouse-driven-orbit technique, own code)
+(function(){
+ const scene=document.getElementById("heroScene"),inner=document.getElementById("sceneIn");
+ if(scene&&inner&&!matchMedia("(prefers-reduced-motion: reduce)").matches){
+  let tx=0,ty=0,cx=0,cy=0,raf=null;
+  const loop=()=>{cx+=(tx-cx)*.06;cy+=(ty-cy)*.06;
+   inner.style.setProperty("--ry",(-10+cx*9)+"deg");
+   inner.style.setProperty("--rx",(6-cy*6)+"deg");
+   if(Math.abs(tx-cx)>.001||Math.abs(ty-cy)>.001)raf=requestAnimationFrame(loop);else raf=null;};
+  const kick=()=>{if(!raf)raf=requestAnimationFrame(loop);};
+  scene.addEventListener("pointermove",e=>{if(e.pointerType==="touch")return;
+   const r=scene.getBoundingClientRect();
+   tx=((e.clientX-r.left)/r.width)*2-1;ty=((e.clientY-r.top)/r.height)*2-1;kick();});
+  scene.addEventListener("pointerleave",()=>{tx=0;ty=0;kick();});
+ }
+ const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("in");io.unobserve(e.target);}}),{threshold:.12});
+ document.querySelectorAll(".reveal").forEach(el=>io.observe(el));
+})();
 </script></body></html>
