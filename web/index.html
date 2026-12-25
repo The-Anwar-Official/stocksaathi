@@ -37,7 +37,15 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .b-warn{color:var(--amber);border-color:var(--amber)}.b-bad{color:var(--red);border-color:var(--red)}
 .b-good{color:var(--green);border-color:var(--green)}
 .err{color:var(--red);min-height:1.2em}.ok{color:var(--green)}.muted{color:var(--muted)}
-.hidden{display:none}.pw{position:relative}.pw input{padding-right:64px}.pw button{position:absolute;right:6px;top:10px;padding:4px 10px;font-size:12px}a{color:var(--amber)}
+.hidden{display:none}
+/* password eye button: wrapper block hai, input ka margin wrapper par hai,
+   isliye button hamesha box ke andar bilkul beech me rehta hai */
+.pw{display:block;position:relative;margin:4px 0 12px}
+.pw input{display:block;padding-right:104px;margin:0}
+.pw button{position:absolute;right:6px;top:50%;transform:translateY(-50%);
+padding:4px 10px;font-size:12px;line-height:1.4;white-space:nowrap}
+.pw button:active{transform:translateY(calc(-50% + 1px))}
+a{color:var(--amber)}
 a.btn{display:inline-block;background:var(--green);color:#07130c;border-radius:999px;
 padding:6px 14px;font-weight:700;text-decoration:none;font-size:13px}
 .item-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:end}.item-row>*{min-width:0}
@@ -114,7 +122,7 @@ box-shadow:0 2px 3px -1px rgba(0,0,0,.4),0 0 0 1px rgba(255,255,255,.04),inset 0
 #auth label{display:block;font-weight:600;color:var(--ink);font-size:13px}
 #auth input{background:var(--bg);border-radius:10px;padding:12px;margin:5px 0 14px;transition:border-color .15s,box-shadow .15s}
 #auth input:focus{outline:none;border-color:var(--amber);box-shadow:0 0 0 3px color-mix(in oklch,var(--amber) 28%,transparent)}
-#auth .pw button{top:12px}
+#auth .pw{margin:5px 0 14px}
 #authBtn{width:100%;padding:13px;font-size:16px;margin-top:2px;
 box-shadow:0 2px 3px -1px rgba(0,0,0,.45),0 0 0 1px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.25)}
 #authToggle{width:100%;margin-top:10px;padding:11px;border-color:transparent;color:var(--amber)}
