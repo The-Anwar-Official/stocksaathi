@@ -100,6 +100,26 @@ animation:toast-in .22s ease-out;overflow-wrap:anywhere}
 .toast .t-icon{margin-right:8px}
 .toast.good .t-icon{color:var(--green)}.toast.bad .t-icon{color:var(--red)}
 @keyframes toast-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+/* auth: centered premium card (MengTo beautiful-shadows + nested-container-frames technique, dark premium, no gradient) */
+#auth{position:relative;width:min(100%,440px);margin:36px auto;padding:34px 30px 28px;border-radius:18px;
+background:var(--panel);border:1px solid var(--line);
+box-shadow:0 2.8px 2.2px rgba(0,0,0,.18),0 6.7px 5.3px rgba(0,0,0,.24),0 12.5px 10px rgba(0,0,0,.3),0 22.3px 17.9px rgba(0,0,0,.36),0 41.8px 33.4px rgba(0,0,0,.42),0 0 0 1px rgba(255,255,255,.03),inset 0 1px 0 rgba(255,255,255,.06)}
+#auth::before{content:"";position:absolute;inset:9px;border:1px solid color-mix(in oklch,var(--line) 55%,transparent);border-radius:12px;pointer-events:none}
+#auth::after{content:"";position:absolute;top:-1px;left:50%;transform:translateX(-50%);width:56px;height:3px;border-radius:0 0 4px 4px;background:var(--amber)}
+.auth-mark{width:46px;height:46px;border:1px solid var(--amber);border-radius:13px;display:grid;place-items:center;
+color:var(--amber);font-weight:800;font-size:23px;margin:0 auto 14px;background:var(--raised);
+box-shadow:0 2px 3px -1px rgba(0,0,0,.4),0 0 0 1px rgba(255,255,255,.04),inset 0 1px 0 rgba(255,255,255,.07)}
+#auth h2{text-align:center;font-size:25px;margin:0 0 4px}
+#auth .err{text-align:center;margin:4px 0 10px}
+#auth label{display:block;font-weight:600;color:var(--ink);font-size:13px}
+#auth input{background:var(--bg);border-radius:10px;padding:12px;margin:5px 0 14px;transition:border-color .15s,box-shadow .15s}
+#auth input:focus{outline:none;border-color:var(--amber);box-shadow:0 0 0 3px color-mix(in oklch,var(--amber) 28%,transparent)}
+#auth .pw button{top:12px}
+#authBtn{width:100%;padding:13px;font-size:16px;margin-top:2px;
+box-shadow:0 2px 3px -1px rgba(0,0,0,.45),0 0 0 1px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.25)}
+#authToggle{width:100%;margin-top:10px;padding:11px;border-color:transparent;color:var(--amber)}
+#authToggle:hover{border-color:var(--line)}
+@media(max-width:560px){#auth{margin:24px auto;padding:28px 20px 22px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head><body>
 <header class="topbar"><div class="topbar-in">
@@ -137,7 +157,8 @@ animation:toast-in .22s ease-out;overflow-wrap:anywhere}
 <button class="ghost" onclick="document.getElementById('auth').scrollIntoView({behavior:'smooth'});if(!registering)document.getElementById('authToggle').click()">Register — free shuru karein</button></p>
 </section>
 <section id="auth" class="panel">
-<h2 id="authTitle" style="margin-top:0">Log in</h2><p class="err" id="authErr"></p>
+<div class="auth-mark" aria-hidden="true">S</div>
+<h2 id="authTitle">Log in</h2><p class="err" id="authErr"></p>
 <div id="regFields" class="hidden">
 <label>Business / firm name<input id="rBiz" autocomplete="organization"></label>
 <label>Your name<input id="rName" autocomplete="name"></label>
