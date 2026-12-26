@@ -1979,6 +1979,195 @@ def report_range(period, date_from, date_to):
     return dt.date.min, today  # all
 
 
+# ---------- smart insights: reorder, expiry intelligence, assistant ----------
+# Rule-based, real DB data only. No external AI, no fake predictions:
+# every number below is computed from this business's own records and the
+# basis (days of sales, stock on hand) is returned with the suggestion.
+class AssistantIn(BaseModel):
+    question: str = Field(min_length=1, max_length=300)
+
+    @field_validator("question", mode="before")
+    @classmethod
+    def _strip_q(cls, v):
+        return _strip_required(v)
+
+
+def _insights(db, user):
+    today = today_local()
+    products = [p for p in db.scalars(select(Product).where(
+        Product.business_id == user.business_id)) if not p.archived]
+    active_ids = {p.id for p in products}
+    batches = [b for b in db.scalars(select(Batch).where(
+        Batch.business_id == user.business_id)) if b.product_id in active_ids]
+    stock = defaultdict(int)
+    for b in batches:
+        if not is_expired(b, today):
+            stock[b.product_id] += b.qty_total
+    # Sales velocity: pieces sold in last 30 days (invoice items, real data)
+    since = today - dt.timedelta(days=29)
+    sold30 = defaultdict(int)
+    sold_all = defaultdict(int)
+    for it, inv_date in db.execute(
+            select(InvoiceItem, Invoice.invoice_date)
+            .join(Invoice, Invoice.id == InvoiceItem.invoice_id)
+            .where(InvoiceItem.business_id == user.business_id)):
+        sold_all[it.product_id] += it.qty_pieces
+        if inv_date >= since:
+            sold30[it.product_id] += it.qty_pieces
+    reorder = []
+    for p in products:
+        on_hand = stock[p.id]
+        per_day = sold30[p.id] / 30.0
+        days_left = round(on_hand / per_day, 1) if per_day > 0 else None
+        # Suggest when below threshold, or stock covers < 14 days of sales.
+        if on_hand <= p.low_stock_threshold or (days_left is not None and days_left < 14):
+            target_days = 30
+            suggest = max(0, int(round(per_day * target_days)) - on_hand)
+            if suggest == 0 and on_hand <= p.low_stock_threshold:
+                suggest = max(p.low_stock_threshold * 2 - on_hand, 1)
+            confidence = ("high" if sold30[p.id] >= 30 else
+                          "medium" if sold30[p.id] >= 5 else "low")
+            reorder.append({
+                "product_id": p.id, "name": p.name, "sku": p.sku,
+                "supplier": p.supplier, "stock_pieces": on_hand,
+                "low_stock_threshold": p.low_stock_threshold,
+                "sold_last_30d_pieces": sold30[p.id],
+                "avg_per_day": round(per_day, 2),
+                "days_of_stock_left": days_left,
+                "suggested_order_pieces": suggest,
+                "suggested_order_boxes": (
+                    -(-suggest // p.pieces_per_box) if p.pieces_per_box > 1 else None),
+                "confidence": confidence,
+                "basis": (f"Pichhle 30 din me {sold30[p.id]} pcs bika "
+                          f"(roz ~{round(per_day, 2)}), abhi {on_hand} pcs hai"
+                          + (f", lagbhag {days_left} din chalega" if days_left is not None
+                             else ", bikri ka data kam hai isliye threshold se andaaz")),
+            })
+    reorder.sort(key=lambda r: (r["days_of_stock_left"] is None,
+                                r["days_of_stock_left"] or 9999))
+    names = {p.id: p.name for p in products}
+    expiry = []
+    for b in batches:
+        if b.qty_total <= 0 or not b.expiry_date:
+            continue
+        days = (b.expiry_date - today).days
+        if days > 90:
+            continue
+        value = Decimal(b.qty_total) * Decimal(b.purchase_price or 0)
+        # Can it sell before expiry at current velocity? Real sales basis.
+        per_day = sold30[b.product_id] / 30.0
+        sellable = int(per_day * max(days, 0)) if per_day > 0 else None
+        risk = ("expired" if days < 0 else
+                "high" if days <= 7 or (sellable is not None and sellable < b.qty_total) else
+                "medium" if days <= 30 else "low")
+        expiry.append({
+            "product_id": b.product_id, "product_name": names.get(b.product_id, ""),
+            "batch_number": b.batch_number, "expiry_date": b.expiry_date.isoformat(),
+            "days_to_expiry": days, "qty_total": b.qty_total,
+            "stock_value": money(value), "risk": risk,
+            "expected_sellable_before_expiry": sellable,
+            "basis": (f"Roz ~{round(per_day, 2)} pcs bikta hai; expiry tak "
+                      f"lagbhag {sellable} pcs bik sakta hai, batch me {b.qty_total} hai"
+                      if sellable is not None else
+                      "Pichhle 30 din ki bikri nahi hai — bikri ka andaaz nahi lag sakta"),
+            "action": ("Expired hai — bechna band, adjustment/claim karein" if days < 0 else
+                       "Pehle yehi batch bechein (FEFO), scheme/discount soch sakte hain"
+                       if risk == "high" else "FEFO se pehle nikalein, nazar rakhein"),
+        })
+    expiry.sort(key=lambda e: e["days_to_expiry"])
+    # Forecast: sirf asli bikri se andaaz. Kam data ho to saaf mana.
+    inv_days = {}
+    for inv in db.scalars(select(Invoice).where(Invoice.business_id == user.business_id)):
+        if inv.invoice_date >= since:
+            inv_days[inv.invoice_date] = inv_days.get(inv.invoice_date, Decimal("0")) + Decimal(inv.total)
+    days_with_sales = len(inv_days)
+    total30 = sum(inv_days.values(), Decimal("0"))
+    if days_with_sales >= 7:
+        avg_day = total30 / Decimal(30)
+        forecast = {"available": True, "basis_days": 30,
+                    "days_with_sales": days_with_sales,
+                    "avg_daily_sales": money(avg_day),
+                    "next_7d_estimate": money(avg_day * 7),
+                    "next_30d_estimate": money(avg_day * 30),
+                    "confidence": "medium" if days_with_sales >= 20 else "low",
+                    "basis": f"Pichhle 30 din me {days_with_sales} din bikri hui, kul ₹{money(total30)}; "
+                             "roz ke average se andaaz hai, tyohar/season se badal sakta hai."}
+    else:
+        forecast = {"available": False, "days_with_sales": days_with_sales,
+                    "basis": "Andaaz ke liye data kam hai — kam se kam 7 din ki bikri chahiye, "
+                             f"abhi {days_with_sales} din ka data hai."}
+    return {"generated_for_date": today.isoformat(), "forecast": forecast,
+            "data_basis": "Aapke apne stock, batch aur pichhle 30 din ki bikri se hisaab. "
+                          "Yeh andaaz hai, pakki bhavishyavani nahi.",
+            "reorder": reorder[:20], "expiry_intelligence": expiry[:20],
+            "expiry_value_at_risk_30d": money(sum(
+                Decimal(e["stock_value"]) for e in expiry if 0 <= e["days_to_expiry"] <= 30))}
+
+
+@app.get("/api/insights")
+def insights(db: DBSession = Depends(get_db), user=Depends(require_user)):
+    return _insights(db, user)
+
+
+@app.post("/api/assistant")
+def assistant(data: AssistantIn, db: DBSession = Depends(get_db),
+              user=Depends(require_user)):
+    """Read-only data assistant. Keyword intent matching over the business's
+    own records; never creates/edits/deletes anything, no external AI."""
+    q = data.question.lower()
+    today = today_local()
+    ins = _insights(db, user)
+    dash = dashboard(db=db, user=user)
+    def has(*words):
+        return any(w in q for w in words)
+    intent, answer, items = "help", "", []
+    if has("expiry", "expire", "kharab", "date nikal", "batch"):
+        intent = "expiry"
+        items = ins["expiry_intelligence"][:8]
+        answer = (f"Agle 90 din me {len(ins['expiry_intelligence'])} batch expiry ke paas hain; "
+                  f"30 din ke andar wale stock ki keemat ₹{ins['expiry_value_at_risk_30d']} hai. "
+                  "Pehle expiry wala batch pehle bechein (FEFO).") if items else \
+            "Agle 90 din me koi batch expiry ke paas nahi hai."
+    elif has("order", "reorder", "mangana", "mangwana", "kharid", "purchase", "kam stock", "low stock", "stock kam", "khatm"):
+        intent = "reorder"
+        items = ins["reorder"][:8]
+        answer = (f"{len(ins['reorder'])} product order karne layak hain — neeche har ek ka "
+                  "hisaab (30 din ki bikri, bacha stock, kitne din chalega) diya hai.") if items else \
+            "Abhi koi product order karne ki haalat me nahi hai — stock theek hai."
+    elif has("udhaar", "outstanding", "lena", "baki", "pending payment", "due", "overdue", "paisa aana"):
+        intent = "outstanding"
+        items = dash["top_buyers"]
+        answer = (f"Kul udhaar ₹{dash['pending_payments_total']} hai, "
+                  f"{dash['pending_payments_count']} invoice pending hain. "
+                  f"Overdue {dash['overdue_count']} invoice, ₹{dash['overdue_total']}.")
+    elif has("forecast", "andaaz", "agle", "future", "bhavishya", "prediction"):
+        intent = "forecast"
+        f = ins["forecast"]
+        answer = (f"Agle 7 din ki bikri ka andaaz ₹{f['next_7d_estimate']} aur 30 din ka "
+                  f"₹{f['next_30d_estimate']} hai. {f['basis']}") if f["available"] else f["basis"]
+    elif has("aaj", "today", "bikri", "sales", "collection", "kitna bika"):
+        intent = "today"
+        items = dash["top_products"]
+        answer = (f"Aaj ({today.isoformat()}) bikri ₹{dash['today_sales']} aur "
+                  f"collection ₹{dash['today_collection']} hai.")
+    elif has("top", "sabse zyada bik", "best", "zyada bikne"):
+        intent = "top_products"
+        items = dash["top_products"]
+        answer = "Sabse zyada bikne wale product neeche hain (kul bikri ke hisaab se)."
+    elif has("stock value", "stock ki keemat", "godown", "dukaan me kitna", "kul stock"):
+        intent = "stock"
+        answer = (f"Stock ki keemat ₹{dash['stock_value']} hai, kul "
+                  f"{dash['total_stock_units']} pieces — godown {dash['godown_units']}, "
+                  f"dukaan {dash['shop_units']}.")
+    else:
+        answer = ("Main aapke asli data se jawab deta hoon. Aise poochh sakte hain: "
+                  "'kaun sa stock kam hai?', 'expiry kab hai?', 'kitna udhaar baki hai?', "
+                  "'aaj kitni bikri hui?', 'kya order karna chahiye?'")
+    return {"intent": intent, "answer": answer, "items": items,
+            "read_only": True,
+            "basis": "Jawab aapke business ke asli record se hai; main kuch badalta nahi hoon."}
+
+
 @app.get("/api/reports/summary")
 @app.get("/api/reports")
 def reports_summary(period: str = "monthly", date_from: dt.date | None = None,

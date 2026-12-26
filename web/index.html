@@ -155,7 +155,7 @@ box-shadow:0 2px 3px -1px rgba(0,0,0,.45),0 0 0 1px rgba(0,0,0,.2),inset 0 1px 0
 .fc3{top:38%;right:-2%;transform:translateZ(120px)}
 .float-card .pill{display:inline-block;border-radius:999px;padding:1px 9px;font-size:11.5px;font-weight:700}
 .pill-warn{background:oklch(32% .06 60);color:oklch(85% .13 80)}.pill-good{background:oklch(30% .07 160);color:var(--emerald)}
-.scene-floor{position:absolute;left:2%;right:2%;bottom:4%;height:44px;border-radius:50%;background:radial-gradient(ellipse at center,rgba(45,212,191,.28),transparent 68%)}
+.scene-floor{position:absolute;left:2%;right:2%;bottom:4%;height:44px;border-radius:50%;background:rgba(45,212,191,.14);filter:blur(18px)}
 .section{padding:34px 0 6px}.section h2{font-size:clamp(24px,3.4vw,34px);letter-spacing:-.025em;margin:0 0 8px}
 .section .sub{color:var(--muted);margin:0 0 20px;max-width:44em}
 .feat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:14px}
@@ -200,6 +200,42 @@ transform:perspective(400px) rotateX(10deg) rotateY(-12deg);transition:transform
 @media(max-width:560px){.scene{min-height:320px;margin-top:26px}.shelf{left:3%;right:5%}.fc2{left:0;bottom:0}.float-card{min-width:128px;padding:10px 12px}.fc3{right:0}}
 @media(prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none}.scene-in{transform:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* ===== 2026-12-26 upgrade: light app mode, assistant, insights ===== */
+body.light{--bg:oklch(97% .008 230);--panel:#fff;--raised:oklch(94% .012 230);--navy:oklch(93% .02 240);
+--ink:oklch(24% .03 245);--muted:oklch(46% .025 240);--line:oklch(87% .015 235);
+--teal:oklch(52% .12 175);--emerald:oklch(50% .13 160);--amber:oklch(52% .12 175);
+--red:oklch(52% .18 25);--green:oklch(50% .13 155);
+--shadow-md:0 1px 2px rgba(16,42,67,.07),0 8px 24px -12px rgba(16,42,67,.18);
+--shadow-lg:0 2px 4px rgba(16,42,67,.08),0 18px 40px -16px rgba(16,42,67,.25)}
+body.light input,body.light select,body.light textarea{background:#fff}
+body.light button{color:#fff}body.light button.ghost{color:var(--ink)}
+body.light .lang-switch button.lang-on{color:#fff}
+body.light #nav button.ghost[aria-selected=true]{color:#fff}
+body.light .demo-tag{color:#fff}
+.theme-btn{border:1px solid var(--line);background:transparent;color:var(--ink);padding:7px 12px;font-size:13px}
+.chip{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid var(--line)}
+.chip-high{color:var(--red);border-color:var(--red)}.chip-medium{color:oklch(72% .14 80);border-color:oklch(72% .14 80)}
+.chip-low,.chip-good{color:var(--green);border-color:var(--green)}
+body.light .chip-medium{color:oklch(48% .13 70);border-color:oklch(48% .13 70)}
+.empty{border:1.5px dashed var(--line);border-radius:14px;padding:22px;text-align:center;color:var(--muted)}
+.skeleton{border-radius:12px;background:var(--raised);min-height:86px;position:relative;overflow:hidden}
+.skeleton::after{content:"";position:absolute;inset:0;background:rgba(255,255,255,.06);animation:sk 1.2s ease-in-out infinite alternate}
+@keyframes sk{from{opacity:.2}to{opacity:.9}}
+:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.assist-wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;max-width:860px}
+.assist-q{display:flex;gap:8px;flex-wrap:wrap}.assist-q input{flex:1 1 260px;margin:0}
+.assist-chips{display:flex;gap:8px;flex-wrap:wrap}
+.assist-chips button{font-size:13px;padding:7px 13px}
+.assist-a{background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--teal);
+border-radius:14px;padding:16px;box-shadow:var(--shadow-md)}
+.assist-a .basis{color:var(--muted);font-size:13px;margin-top:10px}
+.insight-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:12px;margin:12px 0}
+.insight-item{padding:10px 0;border-bottom:1px solid var(--line)}.insight-item:last-child{border-bottom:0}
+.insight-item .basis{color:var(--muted);font-size:13px}
+.feat-visual{height:118px;border-radius:14px;background:var(--navy);border:1px solid var(--line);
+display:grid;place-items:center;overflow:hidden;position:relative;margin-bottom:4px}
+.feat-visual svg{width:150px;height:100px}
+@media(max-width:560px){.feat-visual{height:96px}.feat-visual svg{width:120px;height:82px}}
 </style></head><body>
 <header class="topbar"><div class="topbar-in">
 <span class="hdr-brand">StockSaathi</span>
@@ -209,6 +245,7 @@ transform:perspective(400px) rotateX(10deg) rotateY(-12deg);transition:transform
 <button type="button" data-lang="hi" aria-pressed="false">हिन्दी</button>
 <button type="button" data-lang="roman" aria-pressed="false">Roman</button>
 </div>
+<button type="button" class="theme-btn" id="themeBtn" aria-pressed="false">Light mode</button>
 <span id="hdrAuth"><button type="button" class="ghost" id="hdrLogin">Log in</button>
 <button type="button" id="hdrRegister">Register</button></span>
 <span id="hdrUser" class="hidden"><span class="hdr-who" id="hdrWho"></span>
@@ -257,6 +294,18 @@ transform:perspective(400px) rotateX(10deg) rotateY(-12deg);transition:transform
 </section>
 
 
+
+<section class="section" aria-label="Smart Assistant">
+<h2>Smart Assistant — asli data se jawab</h2>
+<p class="sub">Sawaal poochho, jawab aapke apne stock, bikri aur udhaar ke record se milega. Yeh bahar ki AI service nahi hai — hisaab aapke data par hota hai, aur assistant kuch badalta nahi, sirf batata hai.</p>
+<div class="feat-grid">
+<article class="feat reveal"><div class="feat-visual" aria-hidden="true"><svg viewBox="0 0 150 100"><rect x="18" y="58" width="114" height="8" rx="2" fill="#8a5a2b"/><rect x="24" y="34" width="30" height="24" rx="3" fill="#c98d4b"/><rect x="60" y="28" width="34" height="30" rx="3" fill="#2a9d8f"/><rect x="100" y="38" width="26" height="20" rx="3" fill="#33526e"/><rect x="30" y="72" width="26" height="18" rx="3" fill="#a9743a"/><rect x="64" y="72" width="30" height="18" rx="3" fill="#c98d4b"/></svg></div><h3>Warehouse / Inventory</h3><p>Godown aur dukaan ka stock ek nazar me, kam stock par pehle se chetaavni.</p></article>
+<article class="feat reveal"><div class="feat-visual" aria-hidden="true"><svg viewBox="0 0 150 100"><rect x="22" y="18" width="106" height="64" rx="8" fill="#10283f" stroke="#2dd4bf"/><path d="M34 66 L56 48 L76 56 L98 34 L116 42" fill="none" stroke="#2dd4bf" stroke-width="4" stroke-linecap="round"/><rect x="38" y="60" width="10" height="14" fill="#34d399"/><rect x="58" y="52" width="10" height="22" fill="#2dd4bf"/><rect x="78" y="44" width="10" height="30" fill="#34d399"/></svg></div><h3>Analytics &amp; Reports</h3><p>7 din ki bikri-collection, company-wise stock, munafa aur CSV report.</p></article>
+<article class="feat reveal"><div class="feat-visual" aria-hidden="true"><svg viewBox="0 0 150 100"><rect x="30" y="30" width="58" height="44" rx="5" fill="#c98d4b"/><path d="M30 44h58M59 30v44" stroke="#8a5a2b" stroke-width="5"/><path d="M96 66l18-26 10 7-18 26z" fill="#33526e"/><path d="M104 52l14 10" stroke="#2dd4bf" stroke-width="4" stroke-linecap="round"/></svg></div><h3>Barcode &amp; Products</h3><p>Phone camera se QR/barcode scan — product dhoondho ya bill me jodo.</p></article>
+<article class="feat reveal"><div class="feat-visual" aria-hidden="true"><svg viewBox="0 0 150 100"><rect x="38" y="38" width="74" height="46" rx="6" fill="#c98d4b"/><path d="M38 52l37-16 37 16" fill="none" stroke="#8a5a2b" stroke-width="6"/><circle cx="112" cy="30" r="15" fill="#b45309"/><path d="M112 21v10l7 5" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/></svg></div><h3>Expiry Alerts</h3><p>Kaun sa batch pehle expire hoga, kitni keemat atki hai, bikri se pehle niklega ya nahi — hisaab ke saath.</p></article>
+<article class="feat reveal"><div class="feat-visual" aria-hidden="true"><svg viewBox="0 0 150 100"><rect x="28" y="24" width="94" height="44" rx="14" fill="#10283f" stroke="#2dd4bf"/><path d="M52 68l-4 16 24-16" fill="#10283f" stroke="#2dd4bf"/><circle cx="55" cy="46" r="5" fill="#2dd4bf"/><circle cx="75" cy="46" r="5" fill="#34d399"/><circle cx="95" cy="46" r="5" fill="#2dd4bf"/></svg></div><h3>Smart Assistant</h3><p>"Kaun sa stock kam hai?" "Kitna udhaar baki hai?" — jawab asli number ke saath, andaaz ka aadhaar bhi dikhega.</p></article>
+<article class="feat reveal"><div class="feat-visual" aria-hidden="true"><svg viewBox="0 0 150 100"><path d="M75 14l34 12v26c0 22-15 34-34 42-19-8-34-20-34-42V26z" fill="#10283f" stroke="#2dd4bf" stroke-width="3"/><path d="M58 52l12 12 24-26" fill="none" stroke="#34d399" stroke-width="6" stroke-linecap="round"/></svg></div><h3>Cloud &amp; Security</h3><p>Har business ka data alag, team ke alag haq, audit record aur backup export.</p></article>
+</div></section>
 
 <section id="demoDash" aria-label="Demo dashboard">
 <div class="dash-head"><h2 style="margin:8px 0">Dashboard preview</h2>
@@ -322,6 +371,7 @@ transform:perspective(400px) rotateX(10deg) rotateY(-12deg);transition:transform
 <button class="ghost" data-view="sales" aria-selected="false">Sales / Delivery</button>
 <button class="ghost" data-view="payments" aria-selected="false">Payments &amp; Reminders</button>
 <button class="ghost" data-view="expiry" aria-selected="false">Expiry Alerts</button>
+<button class="ghost" data-view="assistant" aria-selected="false">Smart Assistant</button>
 <button class="ghost" data-view="reports" aria-selected="false">Reports</button>
 <button class="ghost" data-view="team" aria-selected="false">Team</button>
 <button class="ghost" data-view="settings" aria-selected="false">Settings</button>
@@ -331,10 +381,22 @@ transform:perspective(400px) rotateX(10deg) rotateY(-12deg);transition:transform
 
 <section id="view-dash">
 <div class="dash-head"><h2 style="margin:8px 0">Dashboard</h2><span class="muted" id="dashDate"></span></div>
-<div id="dashBody"></div>
+<div id="dashBody"></div><div id="dashInsights"></div>
 <h2>Low stock — order karna hai</h2><div class="panel scroll" id="dashLow"></div>
 <h2>Recent stock transactions</h2><div class="panel scroll" id="dashRecent"></div>
 </section>
+
+<section id="view-assistant" class="hidden">
+<h2>Smart Assistant</h2>
+<p class="muted">Aapke asli data se jawab — kam stock, expiry, udhaar, aaj ki bikri, order ka andaaz. Assistant sirf batata hai, kuch badalta nahi.</p>
+<div class="assist-wrap">
+<div class="assist-chips" id="assistChips"></div>
+<form class="assist-q" id="assistForm"><label class="hidden" for="assistQ">Sawaal</label>
+<input id="assistQ" placeholder="Jaise: kaun sa stock kam hai?" autocomplete="off" maxlength="300">
+<button type="submit" id="assistBtn">Poochhein</button></form>
+<div id="assistOut" aria-live="polite"></div>
+<div id="assistInsights"></div>
+</div></section>
 
 <section id="view-products" class="hidden">
 <div class="panel"><h2 style="margin-top:0" id="productFormTitle">New product</h2>
@@ -741,6 +803,7 @@ async function loadDash(){
       <td class="num"><span class="badge b-warn">${num(p.qty_total)}</span></td>
       <td class="num">${num(p.low_stock_threshold)}</td></tr>`));
   $("dashRecent").innerHTML=movementTable(d.recent_transactions);
+  loadInsightsInto($("dashInsights"));
 }
 function movementTable(rows){return table([["Date"],["Product"],["Batch"],["Type"],["Location"],["Qty",1],["Ref"],["Reason"]],
   rows.map(m=>`<tr><td>${esc((m.created_at||"").slice(0,10))}</td><td>${esc(m.product_name)}</td>
@@ -1209,7 +1272,55 @@ async function loadAudit(){
         <td>${esc(a.entity)} #${a.entity_id??""}</td><td>${esc(a.details)}</td></tr>`));
   }catch(e){$("auditList").innerHTML=`<p class="muted">${esc(e.message)}</p>`;}
 }
-const loaders={dash:loadDash,products:loadProducts,stock:loadStock,buyers:loadBuyers,
+async function loadInsightsInto(el){
+  el.innerHTML='<div class="skeleton" aria-label="Loading"></div>';
+  try{const r=await api("/api/insights");el.innerHTML=insightsHTML(r);}
+  catch(e){el.innerHTML=`<div class="empty">${esc(e.message)}<br><button class="ghost small" onclick="loadDash()">Dobara try karein</button></div>`;}
+}
+function insightsHTML(r){
+  const chip=c=>`<span class="chip chip-${esc(c)}">${esc(c)}</span>`;
+  const re=r.reorder.length?r.reorder.slice(0,6).map(x=>`<div class="insight-item">
+    <b>${esc(x.name)}</b> ${chip(x.confidence)}<br>
+    Stock ${num(x.stock_pieces)} pcs${x.days_of_stock_left!=null?` · lagbhag ${x.days_of_stock_left} din chalega`:""}
+    · <b>Order andaaz: ${num(x.suggested_order_pieces)} pcs</b>${x.suggested_order_boxes?` (${num(x.suggested_order_boxes)} box)`:""}
+    <div class="basis">${esc(x.basis)}</div></div>`).join("")
+    :'<div class="empty">Abhi order karne layak koi product nahi — stock theek hai.</div>';
+  const ex=r.expiry_intelligence.length?r.expiry_intelligence.slice(0,6).map(x=>`<div class="insight-item">
+    <b>${esc(x.product_name)}</b> ${chip(x.risk)}<br>
+    Batch ${esc(x.batch_number)} · ${num(x.qty_total)} pcs · ${x.days_to_expiry<0?"expired":x.days_to_expiry+" din bache"}
+    · keemat ${inr(x.stock_value)}<div class="basis">${esc(x.basis)}<br>${esc(x.action)}</div></div>`).join("")
+    :'<div class="empty">Agले 90 din me expiry wala koi batch nahi.</div>'.replace("Agले","Agle");
+  const f=r.forecast||{};
+  const fc=f.available?`<div class="insight-item"><b>Agle 7 din bikri andaaz: ${inr(f.next_7d_estimate)}</b> ${chip(f.confidence)}
+    <br>30 din andaaz: ${inr(f.next_30d_estimate)}<div class="basis">${esc(f.basis)}</div></div>`
+    :`<div class="empty">${esc(f.basis||"Andaaz ke liye data kam hai.")}</div>`;
+  return `<div class="insight-grid">
+   <div class="card"><h3>Smart reordering</h3><p class="hint">30 din ki bikri se hisaab</p>${re}</div>
+   <div class="card"><h3>Expiry intelligence</h3><p class="hint">30 din me atki keemat: ${inr(r.expiry_value_at_risk_30d)}</p>${ex}</div>
+   <div class="card"><h3>Bikri ka andaaz</h3><p class="hint">Data-based estimate, pakki bhavishyavani nahi</p>${fc}
+   <div class="basis" style="color:var(--muted);font-size:13px">${esc(r.data_basis)}</div></div></div>`;
+}
+const ASSIST_QS=["Kaun sa stock kam hai?","Expiry kab hai?","Kitna udhaar baki hai?",
+ "Aaj kitni bikri hui?","Kya order karna chahiye?","Agle 7 din ka andaaz?"];
+async function askAssistant(q){
+  const out=$("assistOut");out.innerHTML='<div class="skeleton" aria-label="Loading"></div>';
+  try{const r=await api("/api/assistant",{method:"POST",body:{question:q}});
+    const items=(r.items||[]).slice(0,8).map(x=>`<div class="insight-item"><b>${esc(x.name||x.product_name||"")}</b>
+      ${x.basis?`<div class="basis">${esc(x.basis)}</div>`:""}
+      ${x.outstanding?` · udhaar ${inr(x.outstanding)}`:""}${x.sales?` · bikri ${inr(x.sales)}`:""}
+      ${x.suggested_order_pieces!=null?` · order andaaz ${num(x.suggested_order_pieces)} pcs`:""}</div>`).join("");
+    out.innerHTML=`<div class="assist-a"><div>${esc(r.answer)}</div>${items}
+      <div class="basis">${esc(r.basis)}</div></div>`;
+  }catch(e){out.innerHTML=`<div class="empty">${esc(e.message)}</div>`;}
+}
+async function loadAssistant(){
+  $("assistChips").innerHTML=ASSIST_QS.map(q=>`<button type="button" class="ghost" data-q="${esc(q)}">${esc(q)}</button>`).join("");
+  document.querySelectorAll("#assistChips [data-q]").forEach(b=>b.onclick=()=>{$("assistQ").value=b.dataset.q;askAssistant(b.dataset.q);});
+  loadInsightsInto($("assistInsights"));
+}
+$("assistForm").addEventListener("submit",e=>{e.preventDefault();
+  const q=val("assistQ");if(q)askAssistant(q);});
+const loaders={dash:loadDash,assistant:loadAssistant,products:loadProducts,stock:loadStock,buyers:loadBuyers,
   sales:loadSales,payments:loadPayments,expiry:loadExpiry,reports:loadReports,
   team:loadTeam,settings:async()=>fillSettings(),audit:loadAudit};
 // ----- i18n: English | हिन्दी | Roman (Hinglish) -----
@@ -1720,4 +1831,12 @@ api("/api/me").then(async m=>{me=m;csrf=m.csrf_token;
  const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("in");io.unobserve(e.target);}}),{threshold:.12});
  document.querySelectorAll(".reveal").forEach(el=>io.observe(el));
 })();
+// theme: dark premium default, light app mode toggle (yaad rehta hai)
+(function(){const saved=localStorage.getItem("ss-theme");
+ if(saved==="light"){document.body.classList.add("light");
+  $("themeBtn").textContent="Dark mode";$("themeBtn").setAttribute("aria-pressed","true");}
+ $("themeBtn").onclick=()=>{const light=document.body.classList.toggle("light");
+  localStorage.setItem("ss-theme",light?"light":"dark");
+  $("themeBtn").textContent=light?"Dark mode":"Light mode";
+  $("themeBtn").setAttribute("aria-pressed",String(light));};})();
 </script></body></html>
