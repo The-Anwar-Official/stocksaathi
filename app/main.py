@@ -744,6 +744,35 @@ def zxing_js():
                         media_type="application/javascript")
 
 
+GLB_MODELS = ("warehouse", "analytics", "barcode", "expiry", "assistant", "cloud")
+_ASSET_CACHE = {"Cache-Control": "public, max-age=31536000, immutable"}
+
+
+@app.api_route("/glb3d.min.js", methods=["GET", "HEAD"])
+def glb3d_js():
+    # Three.js r187 + GLTFLoader + GSAP bundle, vendored locally (no CDN).
+    # Lazy-loaded by the landing page only; versioned URL (?v=) busts cache.
+    return FileResponse(WEB.parent / "glb3d.min.js",
+                        media_type="application/javascript",
+                        headers=_ASSET_CACHE)
+
+
+@app.api_route("/models/{name}.glb", methods=["GET", "HEAD"])
+def glb_model(name: str):
+    # Original low-poly GLB models (scripts/build_glb.py), whitelist only.
+    if name not in GLB_MODELS:
+        return err(404, "not_found", "Model nahi mila")
+    path = WEB.parent / "models" / f"{name}.glb"
+    if path.exists():
+        return FileResponse(path, media_type="model/gltf-binary",
+                            headers=_ASSET_CACHE)
+    # Live fallback: binary .glb cannot go through the GitHub connector,
+    # so generate identical bytes from app/glb_models.py (source of truth).
+    from .glb_models import model_bytes
+    return Response(model_bytes(name), media_type="model/gltf-binary",
+                    headers=_ASSET_CACHE)
+
+
 @app.get("/")
 def index():
     return FileResponse(WEB, media_type="text/html")

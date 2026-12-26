@@ -236,6 +236,14 @@ border-radius:14px;padding:16px;box-shadow:var(--shadow-md)}
 display:grid;place-items:center;overflow:hidden;position:relative;margin-bottom:4px}
 .feat-visual svg{width:150px;height:100px}
 @media(max-width:560px){.feat-visual{height:96px}.feat-visual svg{width:120px;height:82px}}
+/* GLB 3D (2026-12-26): canvas overlays CSS/SVG fallback; fallback stays on
+   failure, reduced-motion, save-data or low-power devices */
+.glb-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y}
+.scene .glb-canvas{z-index:1}.scene-in{z-index:2;pointer-events:none}
+.scene.glb-on .shelf,.scene.glb-on .scene-floor{opacity:0;transition:opacity .5s ease}
+.feat-visual.glb-on svg{opacity:0;transition:opacity .4s ease}
+.feat-visual{height:150px}
+@media(max-width:560px){.feat-visual{height:126px}}
 </style></head><body>
 <header class="topbar"><div class="topbar-in">
 <span class="hdr-brand">StockSaathi</span>
@@ -273,7 +281,7 @@ display:grid;place-items:center;overflow:hidden;position:relative;margin-bottom:
 </div>
 <div class="hero-points"><span>Koi setup jhanjhat nahi</span><span>Web aur mobile dono</span><span>English, हिन्दी, Roman</span></div>
 </div>
-<div class="scene" id="heroScene" aria-hidden="true">
+<div class="scene" id="heroScene" data-glb="warehouse" aria-hidden="true">
 <div class="scene-floor"></div>
 <div class="scene-in" id="sceneIn">
 <div class="shelf">
@@ -299,12 +307,12 @@ display:grid;place-items:center;overflow:hidden;position:relative;margin-bottom:
 <h2>Smart Assistant — asli data se jawab</h2>
 <p class="sub">Sawaal poochho, jawab aapke apne stock, bikri aur udhaar ke record se milega. Yeh bahar ki AI service nahi hai — hisaab aapke data par hota hai, aur assistant kuch badalta nahi, sirf batata hai.</p>
 <div class="feat-grid">
-<article class="feat reveal"><div class="feat-visual" aria-hidden="true"><svg viewBox="0 0 150 100"><rect x="18" y="58" width="114" height="8" rx="2" fill="#8a5a2b"/><rect x="24" y="34" width="30" height="24" rx="3" fill="#c98d4b"/><rect x="60" y="28" width="34" height="30" rx="3" fill="#2a9d8f"/><rect x="100" y="38" width="26" height="20" rx="3" fill="#33526e"/><rect x="30" y="72" width="26" height="18" rx="3" fill="#a9743a"/><rect x="64" y="72" width="30" height="18" rx="3" fill="#c98d4b"/></svg></div><h3>Warehouse / Inventory</h3><p>Godown aur dukaan ka stock ek nazar me, kam stock par pehle se chetaavni.</p></article>
-<article class="feat reveal"><div class="feat-visual" aria-hidden="true"><svg viewBox="0 0 150 100"><rect x="22" y="18" width="106" height="64" rx="8" fill="#10283f" stroke="#2dd4bf"/><path d="M34 66 L56 48 L76 56 L98 34 L116 42" fill="none" stroke="#2dd4bf" stroke-width="4" stroke-linecap="round"/><rect x="38" y="60" width="10" height="14" fill="#34d399"/><rect x="58" y="52" width="10" height="22" fill="#2dd4bf"/><rect x="78" y="44" width="10" height="30" fill="#34d399"/></svg></div><h3>Analytics &amp; Reports</h3><p>7 din ki bikri-collection, company-wise stock, munafa aur CSV report.</p></article>
-<article class="feat reveal"><div class="feat-visual" aria-hidden="true"><svg viewBox="0 0 150 100"><rect x="30" y="30" width="58" height="44" rx="5" fill="#c98d4b"/><path d="M30 44h58M59 30v44" stroke="#8a5a2b" stroke-width="5"/><path d="M96 66l18-26 10 7-18 26z" fill="#33526e"/><path d="M104 52l14 10" stroke="#2dd4bf" stroke-width="4" stroke-linecap="round"/></svg></div><h3>Barcode &amp; Products</h3><p>Phone camera se QR/barcode scan — product dhoondho ya bill me jodo.</p></article>
-<article class="feat reveal"><div class="feat-visual" aria-hidden="true"><svg viewBox="0 0 150 100"><rect x="38" y="38" width="74" height="46" rx="6" fill="#c98d4b"/><path d="M38 52l37-16 37 16" fill="none" stroke="#8a5a2b" stroke-width="6"/><circle cx="112" cy="30" r="15" fill="#b45309"/><path d="M112 21v10l7 5" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/></svg></div><h3>Expiry Alerts</h3><p>Kaun sa batch pehle expire hoga, kitni keemat atki hai, bikri se pehle niklega ya nahi — hisaab ke saath.</p></article>
-<article class="feat reveal"><div class="feat-visual" aria-hidden="true"><svg viewBox="0 0 150 100"><rect x="28" y="24" width="94" height="44" rx="14" fill="#10283f" stroke="#2dd4bf"/><path d="M52 68l-4 16 24-16" fill="#10283f" stroke="#2dd4bf"/><circle cx="55" cy="46" r="5" fill="#2dd4bf"/><circle cx="75" cy="46" r="5" fill="#34d399"/><circle cx="95" cy="46" r="5" fill="#2dd4bf"/></svg></div><h3>Smart Assistant</h3><p>"Kaun sa stock kam hai?" "Kitna udhaar baki hai?" — jawab asli number ke saath, andaaz ka aadhaar bhi dikhega.</p></article>
-<article class="feat reveal"><div class="feat-visual" aria-hidden="true"><svg viewBox="0 0 150 100"><path d="M75 14l34 12v26c0 22-15 34-34 42-19-8-34-20-34-42V26z" fill="#10283f" stroke="#2dd4bf" stroke-width="3"/><path d="M58 52l12 12 24-26" fill="none" stroke="#34d399" stroke-width="6" stroke-linecap="round"/></svg></div><h3>Cloud &amp; Security</h3><p>Har business ka data alag, team ke alag haq, audit record aur backup export.</p></article>
+<article class="feat reveal"><div class="feat-visual" data-glb="warehouse" aria-hidden="true"><svg viewBox="0 0 150 100"><rect x="18" y="58" width="114" height="8" rx="2" fill="#8a5a2b"/><rect x="24" y="34" width="30" height="24" rx="3" fill="#c98d4b"/><rect x="60" y="28" width="34" height="30" rx="3" fill="#2a9d8f"/><rect x="100" y="38" width="26" height="20" rx="3" fill="#33526e"/><rect x="30" y="72" width="26" height="18" rx="3" fill="#a9743a"/><rect x="64" y="72" width="30" height="18" rx="3" fill="#c98d4b"/></svg></div><h3>Warehouse / Inventory</h3><p>Godown aur dukaan ka stock ek nazar me, kam stock par pehle se chetaavni.</p></article>
+<article class="feat reveal"><div class="feat-visual" data-glb="analytics" aria-hidden="true"><svg viewBox="0 0 150 100"><rect x="22" y="18" width="106" height="64" rx="8" fill="#10283f" stroke="#2dd4bf"/><path d="M34 66 L56 48 L76 56 L98 34 L116 42" fill="none" stroke="#2dd4bf" stroke-width="4" stroke-linecap="round"/><rect x="38" y="60" width="10" height="14" fill="#34d399"/><rect x="58" y="52" width="10" height="22" fill="#2dd4bf"/><rect x="78" y="44" width="10" height="30" fill="#34d399"/></svg></div><h3>Analytics &amp; Reports</h3><p>7 din ki bikri-collection, company-wise stock, munafa aur CSV report.</p></article>
+<article class="feat reveal"><div class="feat-visual" data-glb="barcode" aria-hidden="true"><svg viewBox="0 0 150 100"><rect x="30" y="30" width="58" height="44" rx="5" fill="#c98d4b"/><path d="M30 44h58M59 30v44" stroke="#8a5a2b" stroke-width="5"/><path d="M96 66l18-26 10 7-18 26z" fill="#33526e"/><path d="M104 52l14 10" stroke="#2dd4bf" stroke-width="4" stroke-linecap="round"/></svg></div><h3>Barcode &amp; Products</h3><p>Phone camera se QR/barcode scan — product dhoondho ya bill me jodo.</p></article>
+<article class="feat reveal"><div class="feat-visual" data-glb="expiry" aria-hidden="true"><svg viewBox="0 0 150 100"><rect x="38" y="38" width="74" height="46" rx="6" fill="#c98d4b"/><path d="M38 52l37-16 37 16" fill="none" stroke="#8a5a2b" stroke-width="6"/><circle cx="112" cy="30" r="15" fill="#b45309"/><path d="M112 21v10l7 5" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/></svg></div><h3>Expiry Alerts</h3><p>Kaun sa batch pehle expire hoga, kitni keemat atki hai, bikri se pehle niklega ya nahi — hisaab ke saath.</p></article>
+<article class="feat reveal"><div class="feat-visual" data-glb="assistant" aria-hidden="true"><svg viewBox="0 0 150 100"><rect x="28" y="24" width="94" height="44" rx="14" fill="#10283f" stroke="#2dd4bf"/><path d="M52 68l-4 16 24-16" fill="#10283f" stroke="#2dd4bf"/><circle cx="55" cy="46" r="5" fill="#2dd4bf"/><circle cx="75" cy="46" r="5" fill="#34d399"/><circle cx="95" cy="46" r="5" fill="#2dd4bf"/></svg></div><h3>Smart Assistant</h3><p>"Kaun sa stock kam hai?" "Kitna udhaar baki hai?" — jawab asli number ke saath, andaaz ka aadhaar bhi dikhega.</p></article>
+<article class="feat reveal"><div class="feat-visual" data-glb="cloud" aria-hidden="true"><svg viewBox="0 0 150 100"><path d="M75 14l34 12v26c0 22-15 34-34 42-19-8-34-20-34-42V26z" fill="#10283f" stroke="#2dd4bf" stroke-width="3"/><path d="M58 52l12 12 24-26" fill="none" stroke="#34d399" stroke-width="6" stroke-linecap="round"/></svg></div><h3>Cloud &amp; Security</h3><p>Har business ka data alag, team ke alag haq, audit record aur backup export.</p></article>
 </div></section>
 
 <section id="demoDash" aria-label="Demo dashboard">
@@ -1839,4 +1847,23 @@ api("/api/me").then(async m=>{me=m;csrf=m.csrf_token;
   localStorage.setItem("ss-theme",light?"light":"dark");
   $("themeBtn").textContent=light?"Dark mode":"Light mode";
   $("themeBtn").setAttribute("aria-pressed",String(light));};})();
+</script><script>
+// GLB 3D lazy load: sirf capable device par, landing dikhe tab. Reduced-motion,
+// save-data ya bahut kamzor device par CSS/SVG fallback hi rahega.
+(function(){
+ try{
+  if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+  if(navigator.connection&&navigator.connection.saveData)return;
+  if((navigator.hardwareConcurrency||4)<=2)return;
+  var c=document.createElement("canvas");
+  if(!(window.WebGLRenderingContext&&(c.getContext("webgl2")||c.getContext("webgl"))))return;
+  var hero=document.getElementById("heroScene");if(!hero)return;
+  var io=new IntersectionObserver(function(es){
+   if(es.some(function(e){return e.isIntersecting})){
+    io.disconnect();
+    import("/glb3d.min.js?v=1").then(function(m){m.initGLB()}).catch(function(){});
+   }},{rootMargin:"200px"});
+  io.observe(hero);
+ }catch(e){}
+})();
 </script></body></html>
